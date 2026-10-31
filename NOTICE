@@ -1,0 +1,10 @@
+HongQian APK-only migration prototype
+
+This project uses JADX as an external decompiler and javalang as a parser.
+Their work is not represented as original HongQian functionality.
+External tools and SDK archives are not included in the source repository.
+See docs/references.md and the upstream licenses for individual dependencies.
+
+The current code and documents were developed with substantial OpenAI Codex
+assistance. See docs/ai-use-log.md. Generated projects are unverified until
+actually built, signed and tested with the appropriate HarmonyOS toolchain.
