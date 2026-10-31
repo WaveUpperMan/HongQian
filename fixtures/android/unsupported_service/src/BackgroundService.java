@@ -1,0 +1,1 @@
+package org.hongqian.fixture.unsupported_service; public class BackgroundService extends android.app.Service { public android.os.IBinder onBind(android.content.Intent i) { return null; } }

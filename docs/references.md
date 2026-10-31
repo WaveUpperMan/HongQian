@@ -1,0 +1,24 @@
+# 工具与参考资料
+
+工具文件保存在被Git忽略的tools目录，未作为本队原创代码分发。
+
+| 依赖/参考 | 用途 | 上游 |
+|---|---|---|
+| JADX 1.5.6 | APK资源解码与DEX反编译 | https://github.com/skylot/jadx |
+| javalang 0.13.0 | Java AST解析 | https://github.com/c2nes/javalang |
+| six 1.17.0 | javalang运行依赖 | https://github.com/benjaminp/six |
+| Android Build Tools 36.0.0 / Platform 35 r02 | 自有APK样例构建 | https://developer.android.com/tools/releases/build-tools |
+| JDK 21 | javac、D8宿主、Java语义对照 | 本机已安装的Eclipse Adoptium |
+| ArkCompiler | 理解当前ArkTS编译链 | https://github.com/openharmony/arkcompiler_ets_runtime/blob/master/docs/overview.md |
+| DevEco Studio自动签名 | 下一阶段部署 | https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-signing-auto.md |
+| 本地真机运行 | 下一阶段设备验收 | https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-run-device.md |
+| 模拟器与真机差异 | 限定测评结论 | https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-emulator-specification.md |
+| Push Kit端云流程 | 说明服务端依赖边界 | https://developer.huawei.com/consumer/cn/doc/doccenter-capabilities/push-server-intro.md |
+| CodeArts Android改造实践 | 已有源码迁移路线 | https://support.huaweicloud.com/bestpractice-codeartsagent/codeartsagent_bp_0051.html |
+| HMOS Migrator预印本，2026-10-23 | 已有迁移与回放验证研究 | https://arxiv.org/abs/2610.33197 |
+
+生成模板使用基本官方工程结构与公开API，当前未通过官方编译器验证。
+本队贡献范围为自有分析/语义转换代码、支持边界、生成器与验证设计，不包括上述工具。
+
+工具下载的URL、算法和校验值见scripts/bootstrap_tools.py及运行生成的tools/tool-lock.json。
+后续引入外部代码时，应在具体位置与本表同时补充来源、许可和使用目的。
