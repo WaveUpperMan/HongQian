@@ -13,7 +13,7 @@
 | 生命周期 | 首次创建的 UI 绑定和支持范围内初始化 | 多页面、进后台、旋转、进程死亡后的状态恢复 |
 | 后台与推送 | 检测 Manifest Service/Receiver/Provider 等并阻塞 | 不生成后台保活或服务端推送迁移实现 |
 | 原生依赖 | 检测 APK 中的 .so 并阻塞 | JNI、Android ABI/libc 适配 |
-| 鸿蒙输出 | ArkTS/ArkUI 工程、资源与配置 | 尚未通过 HarmonyOS 编译/签名/安装验收 |
+| 鸿蒙输出 | ArkTS/ArkUI 工程、资源与配置；实际 SDK 编译的 unsigned HAP | 签名、安装、设备行为分别验收；编译不是运行证据 |
 
 Java `int` 采用32位有符号溢出、向零截断除法、同符号规则的余数。
 `Integer.parseInt` 不会把空格、空字符串、十六进制文本静默变成数字。

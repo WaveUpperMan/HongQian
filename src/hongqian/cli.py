@@ -9,6 +9,7 @@ from . import __version__
 from .frontend import analyze_apk, ROOT
 from .codegen import generate_project
 from .semantics import run_trace
+from .toolchain import DEFAULT_IDES, build_project
 
 
 def write_json(path, value):
@@ -17,8 +18,9 @@ def write_json(path, value):
 
 def doctor():
     jars = list((ROOT / "tools/jadx/lib").glob("jadx-*-all.jar"))
-    ide_candidates = [Path(x) for x in [os.environ.get("DEVECO_STUDIO_HOME", "__not_set__"), "D:/DevEco Studio", "C:/Program Files/Huawei/DevEco Studio"]]
+    ide_candidates = [Path(x) for x in [os.environ.get("DEVECO_STUDIO_HOME", "__not_set__"), *DEFAULT_IDES]]
     sdk_candidates = [Path(os.environ.get(x, "__not_set__")) for x in ["DEVECO_SDK_HOME", "HARMONYOS_SDK_HOME"]]
+    sdk_candidates += [p / "sdk" for p in ide_candidates if p.is_dir()]
     return {"hongqian": __version__, "python": sys.version.split()[0], "project_root": str(ROOT),
             "java": shutil.which("java"), "javac": shutil.which("javac"), "node": shutil.which("node"),
             "jadx": str(jars[0]) if jars else None, "hdc_on_path": shutil.which("hdc"),
@@ -58,6 +60,11 @@ def main(argv=None):
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("doctor", help="Read-only environment report")
+    build = sub.add_parser("build", help="Compile a generated project into an unsigned HAP, not installation")
+    build.add_argument("project", help="The generated harmony project directory")
+    build.add_argument("--ide", help="DevEco Studio installation directory")
+    build.add_argument("--work-root", default="D:/HarmonyTools/builds", help="ASCII path for fresh build staging")
+    build.add_argument("--cache-root", default="D:/HarmonyTools/caches", help="ASCII cache path without spaces")
     for verb in ["analyze", "convert"]:
         p = sub.add_parser(verb)
         p.add_argument("apk")
@@ -70,12 +77,14 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.command == "doctor": result = doctor()
+        elif args.command == "build":
+            result = build_project(args.project, args.ide, args.work_root, args.cache_root)
         elif args.command == "trace":
             result = run_trace(json.loads(Path(args.ir).read_text(encoding="utf-8")), json.loads(Path(args.actions).read_text(encoding="utf-8")))
         else:
             result = migrate(args.apk, args.out, args.command == "convert", args.sdk_version, args.jadx)
         print(json.dumps(result, ensure_ascii=False, indent=2))
-        return 2 if result.get("apk_analysis") == "blocked" else 0
+        return 2 if result.get("apk_analysis") == "blocked" else 1 if result.get("harmony_build") == "failed" else 0
     except (OSError, ValueError) as exc:
         print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
         return 1

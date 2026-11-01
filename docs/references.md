@@ -17,7 +17,8 @@
 | CodeArts Android改造实践 | 已有源码迁移路线 | https://support.huaweicloud.com/bestpractice-codeartsagent/codeartsagent_bp_0051.html |
 | HMOS Migrator预印本，2026-10-23 | 已有迁移与回放验证研究 | https://arxiv.org/abs/2610.33197 |
 
-生成模板使用基本官方工程结构与公开API，当前未通过官方编译器验证。
+生成模板使用基本官方工程结构与公开API，已有实际官方SDK的未签名HAP构建证据，
+各样例的当前结果见验证快照和其独立构建报告。模拟器与真机验证另行统计。
 本队贡献范围为自有分析/语义转换代码、支持边界、生成器与验证设计，不包括上述工具。
 
 工具下载的URL、算法和校验值见scripts/bootstrap_tools.py及运行生成的tools/tool-lock.json。

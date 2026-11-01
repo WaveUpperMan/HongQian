@@ -81,11 +81,16 @@ def render_page(ir):
 
 
 def generate_project(ir, output_dir, sdk_version="6.0.0(20)"):
+    """Generate a project with sdk_version as its minimum compatible SDK.
+
+    HarmonyOS compilation uses the SDK bundled with the active toolchain;
+    compileSdkVersion and targetSdkVersion are intentionally left to its defaults.
+    """
     validate_ir(ir)
     # Validate before creating any files, including against path/SDK injection.
     import re
-    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+\([0-9]+\)", sdk_version):
-        raise ValueError("Expected SDK version such as 6.0.0(20)")
+    if not isinstance(sdk_version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:\([0-9]+\))?", sdk_version):
+        raise ValueError("Expected minimum SDK version such as 6.0.0(20) or 26.0.0")
     page = render_page(ir)
     output = Path(output_dir)
     if output.exists() and any(output.iterdir()): raise FileExistsError("Refusing nonempty project directory")
@@ -100,7 +105,7 @@ def generate_project(ir, output_dir, sdk_version="6.0.0(20)"):
     icon = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><rect width="256" height="256" rx="48" fill="#2356cf"/><path d="M56 64h28v48h88V64h28v128h-28v-52H84v52H56z" fill="white"/></svg>'
     write("AppScope/resources/base/media/app_icon.svg", icon)
     write("AppScope/resources/base/element/string.json", {"string": [{"name": "app_name", "value": "HongQian Migrated"}]})
-    write("build-profile.json5", {"app": {"signingConfigs": [], "products": [{"name": "default", "compileSdkVersion": sdk_version, "compatibleSdkVersion": sdk_version, "targetSdkVersion": sdk_version, "runtimeOS": "HarmonyOS"}], "buildModeSet": [{"name": "debug"}, {"name": "release"}]}, "modules": [{"name": "entry", "srcPath": "./entry", "targets": [{"name": "default", "applyToProducts": ["default"]}]}]})
+    write("build-profile.json5", {"app": {"signingConfigs": [], "products": [{"name": "default", "compatibleSdkVersion": sdk_version, "runtimeOS": "HarmonyOS"}], "buildModeSet": [{"name": "debug"}, {"name": "release"}]}, "modules": [{"name": "entry", "srcPath": "./entry", "targets": [{"name": "default", "applyToProducts": ["default"]}]}]})
     write("oh-package.json5", {"modelVersion": "6.0.0", "name": "hongqian-migrated", "version": "0.1.0", "description": "Generated native ArkUI application; unverified until built and tested", "dependencies": {}, "devDependencies": {}})
     write("hvigor/hvigor-config.json5", {"modelVersion": "6.0.0", "dependencies": {}, "execution": {"analyze": "normal", "daemon": True, "incremental": True, "parallel": True, "typeCheck": False}, "logging": {"level": "info"}})
     write("hvigorfile.ts", "import { appTasks } from '@ohos/hvigor-ohos-plugin';\nexport default { system: appTasks, plugins: [] };\n")
