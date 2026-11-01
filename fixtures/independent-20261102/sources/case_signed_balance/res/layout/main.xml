@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical">
+    <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Tide Balance" />
+    <TextView android:id="@+id/readout" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Preparing..." />
+    <LinearLayout android:id="@+id/actions" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <Button android:id="@+id/fold" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Fold ledger" android:onClick="foldBalance" />
+        <LinearLayout android:id="@+id/rightgroup" android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:id="@+id/hint" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Reverse the tide" />
+            <Button android:id="@+id/invert" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Invert ledger" android:onClick="invertBalance" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

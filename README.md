@@ -16,6 +16,8 @@
 - 提供主机端语义测试和独立 Java 字节码 / 生成逻辑对照。
 - 使用实际 DevEco/HarmonyOS SDK 构建未签名 HAP，保留独立构建证据。
 - 四个自建正例在本地鸿蒙模拟器免签安装并通过17个界面状态检查。
+- 两份独立AI封存APK首次均阻塞；修复通用内联控件接收者后，80个主机/80个模拟器状态检查通过。
+- `inspect`提供DEX、JNI/ABI和ZIP结构体检；工作日志、源码版本及证据包均可复查。
 
 **已打通当前支持子集的 APK → 原生 HAP → 鸿蒙模拟器交互链路。**
 测试对象为3类自建样例和1个变体，不是外部应用盲测。开发者签名、物理真机和
@@ -63,6 +65,14 @@ build验证编译，模拟器脚本另存运行证据，record-emulator再核验
 界面结构及截图，拒绝复用旧构建结果。新一次build会重置当前模拟器验收状态。
 输入法首次使用页面需要用户本人处理；脚本遇到隐私确认会阻塞，不自动接受。
 最新本地结果见[验证记录](docs/verification-20261101.md)。
+后续独立语料和真实外部应用检查见[11月2日验证](docs/verification-20261102.md)，
+留痕入口为[records](records/README.md)。
+
+APK预检示例（预检没有阻塞也不等于可迁移）：
+
+```powershell
+.\.venv\Scripts\python.exe -m hongqian inspect input.apk --out output\new-inspection
+```
 
 ## 重建环境和样例
 

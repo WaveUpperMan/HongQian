@@ -4,6 +4,7 @@ No package-name templates, original source lookup, or AI-generated fallback.
 Unsupported behavior fails closed. Decompiled code is evidence, not original code.
 """
 from pathlib import Path
+from copy import copy
 from tempfile import TemporaryDirectory
 import hashlib
 import json
@@ -14,7 +15,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 import javalang
 from javalang import tree as J
-from .semantics import Unsupported, validate_ir, IDENTIFIER
+from .semantics import Unsupported, validate_ir, widgets, IDENTIFIER
 
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,6 +51,9 @@ class Translator:
                 if e.tag == "string": self.strings[e.attrib["name"]] = "".join(e.itertext())
 
     def resource(self, node, expected):
+        if (getattr(node, "prefix_operators", None) or getattr(node, "postfix_operators", None)
+                or getattr(node, "selectors", None)):
+            raise Unsupported("Resource references must not have operators or selectors")
         if isinstance(node, J.MemberReference) and node.qualifier in {"R." + expected, self.ir["source"]["package_name"] + ".R." + expected}:
             return node.member
         if isinstance(node, J.Literal):
@@ -57,6 +61,84 @@ class Translator:
             t, name = self.ids.get(value, (None, None))
             if t == expected: return name
         raise Unsupported("Cannot resolve " + expected + " resource")
+
+    @staticmethod
+    def type_name(reference):
+        """Read qualified javalang ReferenceType chains without dropping arrays."""
+        parts = []
+        while reference is not None:
+            if (not isinstance(reference, J.ReferenceType) or reference.dimensions
+                    or reference.arguments):
+                raise Unsupported("A scalar, nongeneric reference type is required")
+            parts.append(reference.name)
+            reference = reference.sub_type
+        return ".".join(parts)
+
+    def resolves_type(self, reference, qualified):
+        name = self.type_name(reference)
+        if "." in name:
+            return name == qualified
+        simple = qualified.rsplit(".", 1)[1]
+        if name != simple:
+            return False
+        explicit = {i.path for i in self.imports
+                    if not i.static and not i.wildcard and i.path.rsplit(".", 1)[1] == simple}
+        if explicit:
+            return explicit == {qualified}
+        return any(not i.static and i.wildcard and i.path == qualified.rsplit(".", 1)[0]
+                   for i in self.imports)
+
+    def widget_type(self, reference):
+        for name in ("TextView", "EditText", "Button"):
+            if self.resolves_type(reference, "android.widget." + name):
+                return name
+        raise Unsupported("Widget type must resolve to android.widget.TextView/EditText/Button")
+
+    @staticmethod
+    def plain_call(node, member, argument_count):
+        return (isinstance(node, J.MethodInvocation) and node.member == member
+                and len(node.arguments) == argument_count and not node.selectors
+                and not node.type_arguments and not node.prefix_operators
+                and not node.postfix_operators)
+
+    def lookup_widget(self, lookup, cast_type):
+        """Resolve only a direct, typed findViewById against the active layout."""
+        if not self.layout_seen:
+            raise Unsupported("findViewById before setContentView is unsupported")
+        if isinstance(lookup, J.This):
+            if (lookup.qualifier or lookup.prefix_operators or lookup.postfix_operators
+                    or len(lookup.selectors or []) != 1):
+                raise Unsupported("Unsupported findViewById receiver")
+            lookup = lookup.selectors[0]
+        if (not self.plain_call(lookup, "findViewById", 1)
+                or lookup.qualifier not in (None, "", "this")):
+            raise Unsupported("Only direct findViewById widget lookup is supported")
+        ident = self.resource(lookup.arguments[0], "id")
+        controls = widgets(self.ir)
+        allowed = {"TextView": {"text", "button", "input"}, "EditText": {"input"}, "Button": {"button"}}
+        if ident not in controls or controls[ident]["type"] not in allowed.get(cast_type, set()):
+            raise Unsupported("findViewById binding/cast does not match layout widget")
+        return ident
+
+    def widget_receiver(self, node):
+        if isinstance(node, J.Cast):
+            if getattr(node, "prefix_operators", None) or getattr(node, "postfix_operators", None):
+                raise Unsupported("Widget receiver operators are unsupported")
+            ident = self.lookup_widget(node.expression, self.widget_type(node.type))
+            return ident, list(getattr(node, "selectors", None) or [])
+        name, calls = self.chain(node)
+        if name not in self.bindings:
+            raise Unsupported("Unknown widget receiver: " + name)
+        return self.bindings[name], calls
+
+    def input_expression(self, node):
+        ident, calls = self.widget_receiver(node)
+        if (widgets(self.ir)[ident]["type"] != "input" or len(calls) != 2
+                or not self.plain_call(calls[0], "getText", 0)
+                or not self.plain_call(calls[1], "toString", 0)
+                or any(call.qualifier not in (None, "") for call in calls)):
+            raise Unsupported("Only input getText().toString() expressions are supported")
+        return {"kind": "input", "id": ident}
 
     def layout(self, name):
         path = self.resources / "res/layout" / (name + ".xml")
@@ -98,7 +180,10 @@ class Translator:
         if isinstance(n, J.MemberReference) and n.qualifier in {None, "", "this"}:
             return n.member, list(n.selectors or [])
         if isinstance(n, J.MethodInvocation) and n.qualifier:
-            return n.qualifier.removeprefix("this."), [n, *(n.selectors or [])]
+            call = copy(n)
+            call.qualifier = ""
+            call.selectors = []
+            return n.qualifier.removeprefix("this."), [call, *(n.selectors or [])]
         raise Unsupported("Unsupported field/call receiver")
 
     def field(self, node):
@@ -107,10 +192,10 @@ class Translator:
         return name
 
     def expr(self, n):
-        if isinstance(n, J.Cast):
-            raise Unsupported("Only findViewById casts are supported")
         if getattr(n, "postfix_operators", None): raise Unsupported("Side effects in expressions are unsupported")
-        if isinstance(n, J.Literal):
+        if isinstance(n, J.Cast):
+            result = self.input_expression(n)
+        elif isinstance(n, J.Literal):
             value = n.value
             if value.startswith('"'): value = json.loads(value)
             elif value in {"true", "false"}: value = value == "true"
@@ -131,8 +216,8 @@ class Translator:
             name, calls = self.chain(n)
             if not calls and name in self.states:
                 result = {"kind": "state", "name": name}
-            elif name in self.bindings and [getattr(c, "member", None) for c in calls] == ["getText", "toString"] and all(not c.arguments for c in calls):
-                result = {"kind": "input", "id": self.bindings[name]}
+            elif name in self.bindings:
+                result = self.input_expression(n)
             else: raise Unsupported("Unknown expression or call: " + name)
         for op in reversed(getattr(n, "prefix_operators", []) or []):
             result = {"kind": "unary", "operator": op, "operand": result}
@@ -163,16 +248,20 @@ class Translator:
                 continue
             if isinstance(n, J.Assignment):
                 target = self.field(n.expressionl)
-                value = n.value.expression if isinstance(n.value, J.Cast) else n.value
-                if startup and isinstance(value, J.MethodInvocation) and value.member == "findViewById" and value.qualifier in {None, "", "this"} and len(value.arguments) == 1 and n.type == "=":
-                    ident = self.resource(value.arguments[0], "id")
-                    from .semantics import widgets
-                    controls = widgets(self.ir)
-                    declared = self.field_types.get(target)
-                    cast = n.value.type.name if isinstance(n.value, J.Cast) else declared
+                if startup and target in self.field_types and n.type == "=":
+                    declared = self.field_types[target]
+                    value = n.value
+                    cast = declared
+                    if isinstance(value, J.Cast):
+                        if (getattr(value, "selectors", None) or getattr(value, "prefix_operators", None)
+                                or getattr(value, "postfix_operators", None)):
+                            raise Unsupported("Widget binding must be a plain findViewById cast")
+                        cast = self.widget_type(value.type)
+                        value = value.expression
+                    ident = self.lookup_widget(value, cast)
                     allowed = {"TextView": {"text", "button", "input"}, "EditText": {"input"}, "Button": {"button"}}
-                    if ident not in controls or controls[ident]["type"] not in allowed.get(declared, set()) or controls[ident]["type"] not in allowed.get(cast, set()):
-                        raise Unsupported("findViewById binding/cast does not match layout widget")
+                    if widgets(self.ir)[ident]["type"] not in allowed[declared]:
+                        raise Unsupported("findViewById declaration does not match layout widget")
                     self.bindings[target] = ident
                     continue
                 if target not in self.states: raise Unsupported("Unknown state assignment: " + target)
@@ -187,25 +276,25 @@ class Translator:
                 op = "+" if (getattr(n, "postfix_operators", []) or n.prefix_operators) == ["++"] else "-"
                 operations.append({"op": "assign", "target": name, "expr": {"kind": "binary", "operator": op, "left": {"kind": "state", "name": name}, "right": {"kind": "literal", "value": 1}}})
                 continue
-            name, calls = self.chain(n)
-            if name in self.bindings and len(calls) == 1 and isinstance(calls[0], J.MethodInvocation) and calls[0].member == "setText" and len(calls[0].arguments) == 1:
-                operations.append({"op": "set_text", "target": self.bindings[name], "expr": self.expr(calls[0].arguments[0])})
+            ident, calls = self.widget_receiver(n)
+            if (len(calls) == 1 and self.plain_call(calls[0], "setText", 1)
+                    and calls[0].qualifier in (None, "")):
+                operations.append({"op": "set_text", "target": ident, "expr": self.expr(calls[0].arguments[0])})
             else: raise Unsupported("Unsupported call or statement")
         return operations
 
     def translate(self, java):
         tree = javalang.parse.parse(java)
+        self.imports = tree.imports
         if len(tree.types) != 1 or not isinstance(tree.types[0], J.ClassDeclaration): raise Unsupported("Single Java class required")
         cls = tree.types[0]
-        if not cls.extends or cls.extends.name not in {"Activity", "android.app.Activity"}: raise Unsupported("Only direct android.app.Activity is supported")
+        if not cls.extends or not self.resolves_type(cls.extends, "android.app.Activity"): raise Unsupported("Only direct android.app.Activity is supported")
         if cls.implements: raise Unsupported("Interface callbacks are unsupported")
-        if cls.extends.name == "Activity" and not any(i.path == "android.app.Activity" or (i.path == "android.app" and i.wildcard) for i in tree.imports):
-            raise Unsupported("Activity must resolve to android.app.Activity")
         if any(not isinstance(item, (J.FieldDeclaration, J.MethodDeclaration)) for item in cls.body):
             raise Unsupported("Initializers, constructors and nested classes require analysis")
         for field in cls.fields:
             if "static" in field.modifiers: raise Unsupported("Static fields unsupported")
-            if field.type.dimensions: raise Unsupported("Array fields unsupported")
+            if field.type.dimensions or any(d.dimensions for d in field.declarators): raise Unsupported("Array fields unsupported")
             typ = field.type.name
             if typ in {"int", "String"}:
                 for d in field.declarators:
@@ -220,19 +309,25 @@ class Translator:
                         if exp["kind"] != "literal": raise Unsupported("Nonliteral field initializer")
                         initial = exp["value"]
                     self.ir["state"].append({"name": d.name, "type": self.states[d.name], "initial": initial})
-            elif typ not in {"TextView", "EditText", "Button"}: raise Unsupported("Unsupported field type: " + typ)
             elif any(d.initializer is not None for d in field.declarators):
                 raise Unsupported("Widget field initializers require lifecycle analysis")
             else:
+                typ = self.widget_type(field.type)
                 for d in field.declarators: self.field_types[d.name] = typ
         if cls.constructors: raise Unsupported("Explicit constructors unsupported")
         methods = {m.name: m for m in cls.methods}
         if len(methods) != len(cls.methods): raise Unsupported("Overloaded callbacks unsupported")
         if "onCreate" not in methods: raise Unsupported("No onCreate")
         startup = methods.pop("onCreate")
-        if startup.return_type is not None or len(startup.parameters) != 1 or startup.parameters[0].type.name != "Bundle" or startup.modifiers - {"public", "protected"}:
+        if (startup.return_type is not None or len(startup.parameters) != 1
+                or startup.parameters[0].varargs
+                or not self.resolves_type(startup.parameters[0].type, "android.os.Bundle")
+                or startup.modifiers not in ({"public"}, {"protected"})):
             raise Unsupported("Unsupported onCreate signature")
         self.startup_parameter = startup.parameters[0].name
+        if self.startup_parameter in self.states or self.startup_parameter in self.field_types:
+            raise Unsupported("Startup parameter shadowing requires symbol resolution")
+        self.check_startup_super(startup.body)
         self.ir["on_start"] = self.statements(startup.body, startup=True)
         def callbacks(node):
             out = {node["on_click"]} if "on_click" in node else set()
@@ -242,11 +337,72 @@ class Translator:
         if set(methods) != required: raise Unsupported("Unknown/unreferenced application methods or missing handlers")
         for name in sorted(required):
             method = methods[name]
-            if method.return_type is not None or len(method.parameters) != 1 or method.parameters[0].type.name != "View" or method.modifiers != {"public"}:
+            if (method.return_type is not None or len(method.parameters) != 1
+                    or method.parameters[0].varargs
+                    or not self.resolves_type(method.parameters[0].type, "android.view.View")
+                    or method.modifiers != {"public"}):
                 raise Unsupported("XML click handler must be public void method(View)")
             if method.parameters[0].name in self.states or method.parameters[0].name in self.bindings:
                 raise Unsupported("Parameter shadowing requires symbol resolution")
             self.ir["handlers"].append({"name": name, "operations": self.statements(method.body)})
+
+    def check_startup_super(self, statements):
+        flattened = []
+        def flatten(items):
+            for statement in items or []:
+                if isinstance(statement, J.BlockStatement):
+                    flatten(statement.statements)
+                else:
+                    flattened.append(statement)
+        flatten(statements)
+        first = flattened[0].expression if flattened and isinstance(flattened[0], J.StatementExpression) else None
+        calls = [node for statement in flattened for _, node in statement
+                 if isinstance(node, J.SuperMethodInvocation) and node.member == "onCreate"]
+        if (len(calls) != 1 or not isinstance(first, J.SuperMethodInvocation)
+                or first is not calls[0] or first.qualifier or first.selectors
+                or first.prefix_operators or first.postfix_operators or len(first.arguments) != 1):
+            raise Unsupported("onCreate requires exactly one first, unconditional super.onCreate call")
+        argument = first.arguments[0]
+        if (not isinstance(argument, J.MemberReference) or argument.member != self.startup_parameter
+                or argument.qualifier or argument.selectors or argument.prefix_operators
+                or argument.postfix_operators):
+            raise Unsupported("super.onCreate must receive the unchanged startup parameter")
+
+
+def validate_manifest_contract(app, activity):
+    """Do not turn disabled/private/custom-lifecycle components into a public app."""
+    for component in (app, activity):
+        if component.get(ANDROID + "enabled", "true") != "true":
+            raise Unsupported("Disabled or resource-dependent component enabled state is unsupported")
+        for attribute in ("permission", "process"):
+            if component.get(ANDROID + attribute):
+                raise Unsupported("Component " + attribute + " requires runtime migration")
+        for attribute in ("directBootAware", "allowTaskReparenting"):
+            if component.get(ANDROID + attribute, "false") != "false":
+                raise Unsupported("Component " + attribute + " lifecycle is unsupported")
+        if ANDROID + "taskAffinity" in component.attrib:
+            raise Unsupported("Custom task affinity requires lifecycle migration")
+    for attribute in ("backupAgent", "appComponentFactory", "zygotePreloadName", "manageSpaceActivity",
+                      "requiredAccountType", "restrictedAccountType"):
+        if app.get(ANDROID + attribute):
+            raise Unsupported("Application " + attribute + " requires lifecycle/security migration")
+    if app.get(ANDROID + "persistent", "false") != "false" or app.get(ANDROID + "hasCode", "true") != "true":
+        raise Unsupported("Nondefault Application code/process lifecycle is unsupported")
+    if activity.get(ANDROID + "exported", "true") != "true":
+        raise Unsupported("Nonexported or resource-dependent Activity cannot become a public entry")
+    for attribute in ("noHistory", "stateNotNeeded", "finishOnTaskLaunch", "clearTaskOnLaunch",
+                      "alwaysRetainTaskState", "autoRemoveFromRecents", "excludeFromRecents",
+                      "showForAllUsers", "showWhenLocked", "inheritShowWhenLocked", "turnScreenOn"):
+        if activity.get(ANDROID + attribute, "false") != "false":
+            raise Unsupported("Activity " + attribute + " lifecycle is unsupported")
+    for attribute, defaults in (("launchMode", {"standard", "0"}),
+                                ("documentLaunchMode", {"none", "0"}),
+                                ("configChanges", {"", "0"}),
+                                ("screenOrientation", {"unspecified", "-1"})):
+        if ANDROID + attribute in activity.attrib and activity.get(ANDROID + attribute) not in defaults:
+            raise Unsupported("Activity " + attribute + " requires lifecycle migration")
+    if activity.get(ANDROID + "parentActivityName"):
+        raise Unsupported("Parent Activity navigation is unsupported")
 
 
 def analyze_decoded(decoded, sha="test-only"):
@@ -266,6 +422,7 @@ def analyze_decoded(decoded, sha="test-only"):
         if app.get(ANDROID + "name"): raise Unsupported("Custom Application lifecycle unsupported")
         activities = app.findall("activity")
         if len(activities) != 1: raise Unsupported("Exactly one Activity supported")
+        validate_manifest_contract(app, activities[0])
         activity = activities[0].attrib[ANDROID + "name"]
         if activity.startswith("."): activity = package + activity
         elif "." not in activity: activity = package + "." + activity

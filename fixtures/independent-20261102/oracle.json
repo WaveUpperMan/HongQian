@@ -1,0 +1,1159 @@
+{
+  "provenance": "AI-authored independent oracle from Java language arithmetic and described source; no converter execution, no device execution",
+  "cases": {
+    "case_signed_balance": {
+      "traces": [
+        [
+          {
+            "action": {
+              "type": "start"
+            },
+            "state": {
+              "balance": -43,
+              "salt": 17
+            },
+            "widgets": {
+              "readout": "Q=-43; R=17"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -66,
+              "salt": -4
+            },
+            "widgets": {
+              "readout": "Q=-66; R=-4"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -111,
+              "salt": -13
+            },
+            "widgets": {
+              "readout": "Q=-111; R=-13"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "invert"
+            },
+            "state": {
+              "balance": 130,
+              "salt": 39
+            },
+            "widgets": {
+              "readout": "Q=130; R=39"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": 229,
+              "salt": 50
+            },
+            "widgets": {
+              "readout": "Q=229; R=50"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "invert"
+            },
+            "state": {
+              "balance": -210,
+              "salt": 27
+            },
+            "widgets": {
+              "readout": "Q=-210; R=27"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -341,
+              "salt": -6
+            },
+            "widgets": {
+              "readout": "Q=-341; R=-6"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -570,
+              "salt": -9
+            },
+            "widgets": {
+              "readout": "Q=-570; R=-9"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "invert"
+            },
+            "state": {
+              "balance": 589,
+              "salt": 27
+            },
+            "widgets": {
+              "readout": "Q=589; R=27"
+            }
+          }
+        ],
+        [
+          {
+            "action": {
+              "type": "start"
+            },
+            "state": {
+              "balance": -43,
+              "salt": 17
+            },
+            "widgets": {
+              "readout": "Q=-43; R=17"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "invert"
+            },
+            "state": {
+              "balance": 62,
+              "salt": -6
+            },
+            "widgets": {
+              "readout": "Q=62; R=-6"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": 101,
+              "salt": 5
+            },
+            "widgets": {
+              "readout": "Q=101; R=5"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "invert"
+            },
+            "state": {
+              "balance": -82,
+              "salt": -18
+            },
+            "widgets": {
+              "readout": "Q=-82; R=-18"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -142,
+              "salt": -9
+            },
+            "widgets": {
+              "readout": "Q=-142; R=-9"
+            }
+          }
+        ],
+        [
+          {
+            "action": {
+              "type": "start"
+            },
+            "state": {
+              "balance": -43,
+              "salt": 17
+            },
+            "widgets": {
+              "readout": "Q=-43; R=17"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -66,
+              "salt": -4
+            },
+            "widgets": {
+              "readout": "Q=-66; R=-4"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -111,
+              "salt": -13
+            },
+            "widgets": {
+              "readout": "Q=-111; R=-13"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -189,
+              "salt": -10
+            },
+            "widgets": {
+              "readout": "Q=-189; R=-10"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -318,
+              "salt": -13
+            },
+            "widgets": {
+              "readout": "Q=-318; R=-13"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -534,
+              "salt": -10
+            },
+            "widgets": {
+              "readout": "Q=-534; R=-10"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -893,
+              "salt": -13
+            },
+            "widgets": {
+              "readout": "Q=-893; R=-13"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -1492,
+              "salt": -10
+            },
+            "widgets": {
+              "readout": "Q=-1492; R=-10"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -2490,
+              "salt": -13
+            },
+            "widgets": {
+              "readout": "Q=-2490; R=-13"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -4154,
+              "salt": -10
+            },
+            "widgets": {
+              "readout": "Q=-4154; R=-10"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -6926,
+              "salt": -13
+            },
+            "widgets": {
+              "readout": "Q=-6926; R=-13"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -11547,
+              "salt": -10
+            },
+            "widgets": {
+              "readout": "Q=-11547; R=-10"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -19248,
+              "salt": -13
+            },
+            "widgets": {
+              "readout": "Q=-19248; R=-13"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -32084,
+              "salt": -10
+            },
+            "widgets": {
+              "readout": "Q=-32084; R=-10"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -53476,
+              "salt": -13
+            },
+            "widgets": {
+              "readout": "Q=-53476; R=-13"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -89131,
+              "salt": -10
+            },
+            "widgets": {
+              "readout": "Q=-89131; R=-10"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -148555,
+              "salt": -13
+            },
+            "widgets": {
+              "readout": "Q=-148555; R=-13"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -247596,
+              "salt": -10
+            },
+            "widgets": {
+              "readout": "Q=-247596; R=-10"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -412663,
+              "salt": -13
+            },
+            "widgets": {
+              "readout": "Q=-412663; R=-13"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -687776,
+              "salt": -10
+            },
+            "widgets": {
+              "readout": "Q=-687776; R=-10"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -1146296,
+              "salt": -13
+            },
+            "widgets": {
+              "readout": "Q=-1146296; R=-13"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -1910497,
+              "salt": -10
+            },
+            "widgets": {
+              "readout": "Q=-1910497; R=-10"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -3184165,
+              "salt": -13
+            },
+            "widgets": {
+              "readout": "Q=-3184165; R=-13"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -5306946,
+              "salt": -10
+            },
+            "widgets": {
+              "readout": "Q=-5306946; R=-10"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -8844913,
+              "salt": -13
+            },
+            "widgets": {
+              "readout": "Q=-8844913; R=-13"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -14741526,
+              "salt": -10
+            },
+            "widgets": {
+              "readout": "Q=-14741526; R=-10"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -24569213,
+              "salt": -13
+            },
+            "widgets": {
+              "readout": "Q=-24569213; R=-13"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -40948692,
+              "salt": -10
+            },
+            "widgets": {
+              "readout": "Q=-40948692; R=-10"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -68247823,
+              "salt": -13
+            },
+            "widgets": {
+              "readout": "Q=-68247823; R=-13"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -113746376,
+              "salt": -10
+            },
+            "widgets": {
+              "readout": "Q=-113746376; R=-10"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -189577296,
+              "salt": -13
+            },
+            "widgets": {
+              "readout": "Q=-189577296; R=-13"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -315962164,
+              "salt": -10
+            },
+            "widgets": {
+              "readout": "Q=-315962164; R=-10"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -526603610,
+              "salt": -13
+            },
+            "widgets": {
+              "readout": "Q=-526603610; R=-13"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": 553983077,
+              "salt": -2
+            },
+            "widgets": {
+              "readout": "Q=553983077; R=-2"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -508350637,
+              "salt": -11
+            },
+            "widgets": {
+              "readout": "Q=-508350637; R=-11"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": 584404700,
+              "salt": 0
+            },
+            "widgets": {
+              "readout": "Q=584404700; R=0"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -457647932,
+              "salt": -9
+            },
+            "widgets": {
+              "readout": "Q=-457647932; R=-9"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": 668909209,
+              "salt": 2
+            },
+            "widgets": {
+              "readout": "Q=668909209; R=2"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -316807083,
+              "salt": -7
+            },
+            "widgets": {
+              "readout": "Q=-316807083; R=-7"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -528011807,
+              "salt": -10
+            },
+            "widgets": {
+              "readout": "Q=-528011807; R=-10"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": 551636083,
+              "salt": 1
+            },
+            "widgets": {
+              "readout": "Q=551636083; R=1"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -512262293,
+              "salt": -8
+            },
+            "widgets": {
+              "readout": "Q=-512262293; R=-8"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": 577885274,
+              "salt": 3
+            },
+            "widgets": {
+              "readout": "Q=577885274; R=3"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -468513641,
+              "salt": -6
+            },
+            "widgets": {
+              "readout": "Q=-468513641; R=-6"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": 650799695,
+              "salt": 5
+            },
+            "widgets": {
+              "readout": "Q=650799695; R=5"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -346989605,
+              "salt": -4
+            },
+            "widgets": {
+              "readout": "Q=-346989605; R=-4"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -578316009,
+              "salt": -13
+            },
+            "widgets": {
+              "readout": "Q=-578316009; R=-13"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": 467795746,
+              "salt": -2
+            },
+            "widgets": {
+              "readout": "Q=467795746; R=-2"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": -651996189,
+              "salt": -11
+            },
+            "widgets": {
+              "readout": "Q=-651996189; R=-11"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": 344995446,
+              "salt": 0
+            },
+            "widgets": {
+              "readout": "Q=344995446; R=0"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": 574992410,
+              "salt": 11
+            },
+            "widgets": {
+              "readout": "Q=574992410; R=11"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "invert"
+            },
+            "state": {
+              "balance": -574992391,
+              "salt": -12
+            },
+            "widgets": {
+              "readout": "Q=-574992391; R=-12"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "fold"
+            },
+            "state": {
+              "balance": 473335109,
+              "salt": -1
+            },
+            "widgets": {
+              "readout": "Q=473335109; R=-1"
+            }
+          }
+        ]
+      ],
+      "layout": {
+        "type": "column",
+        "id": "root",
+        "children": [
+          {
+            "type": "text",
+            "id": "title",
+            "text": "Tide Balance"
+          },
+          {
+            "type": "text",
+            "id": "readout",
+            "text": "Preparing..."
+          },
+          {
+            "type": "row",
+            "id": "actions",
+            "children": [
+              {
+                "type": "button",
+                "id": "fold",
+                "text": "Fold ledger",
+                "on_click": "foldBalance"
+              },
+              {
+                "type": "column",
+                "id": "rightgroup",
+                "children": [
+                  {
+                    "type": "text",
+                    "id": "hint",
+                    "text": "Reverse the tide"
+                  },
+                  {
+                    "type": "button",
+                    "id": "invert",
+                    "text": "Invert ledger",
+                    "on_click": "invertBalance"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "case_snapshot_note": {
+      "traces": [
+        [
+          {
+            "action": {
+              "type": "start"
+            },
+            "state": {
+              "revision": 2,
+              "memo": "draft"
+            },
+            "widgets": {
+              "message": "oak",
+              "result": "Saved: draft"
+            }
+          },
+          {
+            "action": {
+              "type": "input",
+              "target": "message",
+              "value": "cobalt"
+            },
+            "state": {
+              "revision": 2,
+              "memo": "draft"
+            },
+            "widgets": {
+              "message": "cobalt",
+              "result": "Saved: draft"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "capture"
+            },
+            "state": {
+              "revision": 3,
+              "memo": "Slip[cobalt]"
+            },
+            "widgets": {
+              "message": "cobalt",
+              "result": "Slip[cobalt] @3"
+            }
+          },
+          {
+            "action": {
+              "type": "input",
+              "target": "message",
+              "value": "amber"
+            },
+            "state": {
+              "revision": 3,
+              "memo": "Slip[cobalt]"
+            },
+            "widgets": {
+              "message": "amber",
+              "result": "Slip[cobalt] @3"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "replay"
+            },
+            "state": {
+              "revision": 3,
+              "memo": "Slip[cobalt]"
+            },
+            "widgets": {
+              "message": "amber",
+              "result": "Early: Slip[cobalt]"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "capture"
+            },
+            "state": {
+              "revision": 4,
+              "memo": "Box(amber)"
+            },
+            "widgets": {
+              "message": "amber",
+              "result": "Box(amber) @4"
+            }
+          },
+          {
+            "action": {
+              "type": "input",
+              "target": "message",
+              "value": ""
+            },
+            "state": {
+              "revision": 4,
+              "memo": "Box(amber)"
+            },
+            "widgets": {
+              "message": "",
+              "result": "Box(amber) @4"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "replay"
+            },
+            "state": {
+              "revision": 4,
+              "memo": "Box(amber)"
+            },
+            "widgets": {
+              "message": "",
+              "result": "Saved: Box(amber)"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "capture"
+            },
+            "state": {
+              "revision": 5,
+              "memo": "Slip[]"
+            },
+            "widgets": {
+              "message": "",
+              "result": "Slip[] @5"
+            }
+          },
+          {
+            "action": {
+              "type": "input",
+              "target": "message",
+              "value": "海风🌊"
+            },
+            "state": {
+              "revision": 5,
+              "memo": "Slip[]"
+            },
+            "widgets": {
+              "message": "海风🌊",
+              "result": "Slip[] @5"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "capture"
+            },
+            "state": {
+              "revision": 6,
+              "memo": "Box(海风🌊)"
+            },
+            "widgets": {
+              "message": "海风🌊",
+              "result": "Box(海风🌊) @6"
+            }
+          },
+          {
+            "action": {
+              "type": "input",
+              "target": "message",
+              "value": "edited later"
+            },
+            "state": {
+              "revision": 6,
+              "memo": "Box(海风🌊)"
+            },
+            "widgets": {
+              "message": "edited later",
+              "result": "Box(海风🌊) @6"
+            }
+          },
+          {
+            "action": {
+              "type": "click",
+              "target": "replay"
+            },
+            "state": {
+              "revision": 6,
+              "memo": "Box(海风🌊)"
+            },
+            "widgets": {
+              "message": "edited later",
+              "result": "Saved: Box(海风🌊)"
+            }
+          }
+        ]
+      ],
+      "layout": {
+        "type": "column",
+        "id": "root",
+        "children": [
+          {
+            "type": "text",
+            "id": "title",
+            "text": "Parcel Note"
+          },
+          {
+            "type": "input",
+            "id": "message",
+            "text": "oak"
+          },
+          {
+            "type": "text",
+            "id": "result",
+            "text": "Opening archive..."
+          },
+          {
+            "type": "row",
+            "id": "actions",
+            "children": [
+              {
+                "type": "button",
+                "id": "capture",
+                "text": "Seal note",
+                "on_click": "captureNote"
+              },
+              {
+                "type": "button",
+                "id": "replay",
+                "text": "Recall seal",
+                "on_click": "replayNote"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

@@ -11,6 +11,7 @@ from .codegen import generate_project
 from .semantics import run_trace
 from .toolchain import DEFAULT_IDES, build_project
 from .emulator_evidence import record_emulator_result
+from .inspection import write_inspection_report
 
 
 def write_json(path, value):
@@ -62,6 +63,9 @@ def main(argv=None):
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("doctor", help="Read-only environment report")
+    inspect = sub.add_parser("inspect", help="ZIP-only APK dependency inventory, not semantic compatibility")
+    inspect.add_argument("apk")
+    inspect.add_argument("--out", required=True, help="Empty directory for inspection.json and inspection.md")
     record = sub.add_parser("record-emulator", help="Record passed HAP-bound emulator evidence, not physical-device verification")
     record.add_argument("result", help="Per-fixture result.json from verify_harmony_emulator.py")
     build = sub.add_parser("build", help="Compile a generated project into an unsigned HAP, not installation")
@@ -81,6 +85,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.command == "doctor": result = doctor()
+        elif args.command == "inspect": result = write_inspection_report(args.apk, args.out)
         elif args.command == "record-emulator": result = record_emulator_result(args.result)
         elif args.command == "build":
             result = build_project(args.project, args.ide, args.work_root, args.cache_root)
@@ -89,7 +94,7 @@ def main(argv=None):
         else:
             result = migrate(args.apk, args.out, args.command == "convert", args.sdk_version, args.jadx)
         print(json.dumps(result, ensure_ascii=False, indent=2))
-        return 2 if result.get("apk_analysis") == "blocked" else 1 if result.get("harmony_build") == "failed" else 0
+        return 2 if result.get("apk_analysis") == "blocked" or result.get("inspection_status") == "blocked" else 1 if result.get("harmony_build") == "failed" else 0
     except (OSError, ValueError) as exc:
         print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
         return 1
