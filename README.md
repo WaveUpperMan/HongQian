@@ -14,9 +14,11 @@
 - 从中间表示生成 ArkTS/ArkUI 工程和逐阶段迁移报告。
 - 对 Service、JNI、多 DEX、未知业务语句等明确阻塞。
 - 提供主机端语义测试和独立 Java 字节码 / 生成逻辑对照。
+- 使用实际 DevEco/HarmonyOS SDK 构建未签名 HAP，保留独立构建证据。
 
-**尚未完成：HarmonyOS SDK 编译、HAP 签名、安装、真实鸿蒙交互验证。**
-生成目录名为 `harmony` 不代表已经生成 HAP。各报告均保留 `not_run` 状态。
+**四个自建正例均已通过实际 SDK 的原生 HAP 编译。**
+HAP 签名、安装和设备交互是另外的验收步骤。只执行 convert 时，各后续阶段仍为
+`not_run`；执行 build 并核验新产物后，编译阶段才会成为 `passed_unsigned`。
 
 ## 本机快速使用（PowerShell）
 
@@ -25,17 +27,27 @@
 ```powershell
 .\.venv\Scripts\python.exe -m hongqian doctor
 .\.venv\Scripts\python.exe -m hongqian convert artifacts\apks\counter.apk --out output\my-counter
+.\.venv\Scripts\python.exe -m hongqian build output\my-counter\harmony
 .\.venv\Scripts\python.exe -m pytest -q
 .\.venv\Scripts\python.exe scripts\verify_host_semantics.py
 ```
 
-输出目录必须为空，防止覆盖已有工作。转换成功后可以在 DevEco Studio 中打开
-`output/my-counter/harmony`，配置实际安装的 SDK 和自己的调试签名，再构建运行。
+输出目录必须为空，防止覆盖已有工作。build 自动识别本机
+`D:/HarmonyTools/DevEco Studio`，使用 D 盘全新英文目录构建，避开 Hvigor 对中文
+工程路径的限制；比赛目录和生成工程保留原位。HAP、日志及哈希会复制回生成工程
+的 `build-evidence/`。详情见[构建与部署](docs/toolchain.md)。
 
 修改 SDK 参数示例：
 
 ```powershell
 .\.venv\Scripts\python.exe -m hongqian convert input.apk --out output\new-run --sdk-version '6.0.0(20)'
+```
+
+这里的 sdk-version 是最低兼容版本，不固定编译器 SDK。构建使用安装的工具链 SDK。
+完整本地验收并编译四个支持样例：
+
+```powershell
+.\.venv\Scripts\python.exe scripts\run_validation.py --build
 ```
 
 ## 重建环境和样例
