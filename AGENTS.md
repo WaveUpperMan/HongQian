@@ -1,5 +1,8 @@
 # Project guidance
 
+- On a new chat or handoff, read HANDOFF.md first, then verify current Git state
+  and linked evidence before continuing. It describes the latest milestone and
+  proposed next work; it is not a substitute for current user instructions.
 - Read README.md, docs/support-matrix.md and docs/ir-contract.md before changes.
 - The input boundary is APK-only. Fixture sources may be test oracles but must
   never be read by the converter or used as package-name-specific templates.
