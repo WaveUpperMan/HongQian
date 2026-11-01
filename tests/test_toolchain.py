@@ -124,6 +124,7 @@ def test_new_artifact_does_not_inherit_old_harmony_device_result(build_setup, mo
     for path in (project / "MIGRATION_STATUS.json", project.parent / "report.json"):
         report = json.loads(path.read_text(encoding="utf-8"))
         report.update(harmony_device_behavior="passed", installation="passed",
+                      harmony_emulator_behavior="passed", emulator_evidence={"path": "old-result.json", "hap_sha256": "old"},
                       device_behavior_comparison="passed", android_device_behavior="passed")
         path.write_text(json.dumps(report), encoding="utf-8")
     fake_tools(monkeypatch)
@@ -132,6 +133,8 @@ def test_new_artifact_does_not_inherit_old_harmony_device_result(build_setup, mo
     for path in (project / "MIGRATION_STATUS.json", project.parent / "report.json"):
         report = json.loads(path.read_text(encoding="utf-8"))
         assert report["harmony_device_behavior"] == report["installation"] == "not_run"
+        assert report["harmony_emulator_behavior"] == "not_run"
+        assert "emulator_evidence" not in report
         assert report["device_behavior_comparison"] == "not_run"
         assert report["android_device_behavior"] == "passed"
 

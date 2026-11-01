@@ -125,19 +125,23 @@ def _update_status(project, result):
     status = _json(status_path)
     stage = result["harmony_build"]
     updates = {"harmony_build": stage, "signing": "not_run", "installation": "not_run",
+               "harmony_emulator_behavior": "not_run",
                "harmony_device_behavior": "not_run", "device_behavior_comparison": "not_run",
                "build_evidence": result["evidence_file"]}
     status.update(updates)
+    status.pop("emulator_evidence", None)
     _write(status_path, status)
     parent_report = project.parent / "report.json"
     if parent_report.is_file():
         report = _json(parent_report)
         if report.get("source_apk_sha256") == status.get("source_apk_sha256"):
             report.update(updates)
+            report.pop("emulator_evidence", None)
             _write(parent_report, report)
             markdown = project.parent / "report.md"
             if markdown.is_file():
                 lines = markdown.read_text(encoding="utf-8").splitlines()
+                lines = [line for line in lines if not line.startswith("Emulator evidence: ")]
                 for index, line in enumerate(lines):
                     for key, value in updates.items():
                         if line.startswith("| " + key + " |"):
@@ -169,6 +173,7 @@ def build_project(project_dir, ide=None, work_root="D:/HarmonyTools/builds",
               "evidence_file": str(evidence / "build-result.json"),
               "toolchain": installation_info(ide), "harmony_build": "failed", "signing": "not_run",
               "installation": "not_run", "harmony_device_behavior": "not_run",
+              "harmony_emulator_behavior": "not_run",
               "device_behavior_comparison": "not_run", "artifacts": [],
               "note": "Unsigned compilation only; no installation or device behavior is established."}
     try:
