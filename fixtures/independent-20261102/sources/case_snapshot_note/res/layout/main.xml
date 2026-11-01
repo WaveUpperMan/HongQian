@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical">
+    <TextView android:id="@+id/title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Parcel Note" />
+    <EditText android:id="@+id/message" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="oak" />
+    <TextView android:id="@+id/result" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Opening archive..." />
+    <LinearLayout android:id="@+id/actions" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <Button android:id="@+id/capture" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Seal note" android:onClick="captureNote" />
+        <Button android:id="@+id/replay" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Recall seal" android:onClick="replayNote" />
+    </LinearLayout>
+</LinearLayout>

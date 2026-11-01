@@ -1,0 +1,44 @@
+{
+  "date": "2026-11-02",
+  "initial_baseline_commit": "d31c0c2c8784e4d65ec9e0e842277e2fb2b29778",
+  "first_sealed_run": {
+    "converted": 0,
+    "cases": 2,
+    "result_file": "output/sealed-20261102-first/first-results-freeze.json",
+    "sha256": "beeeb0135a14cc529a01c9a62da9c680bac266a21acfea439540d1bee2cfad24"
+  },
+  "final_run": {
+    "raw_summary": "artifacts/evidence-20261102/verified-emulator/summary.json",
+    "sha256": "0237553d628ca960fd07f58f8bbfbfc122736ec672a28a8d96ae37dee9246866",
+    "host_snapshots": 80,
+    "emulator_snapshots": 80,
+    "cases": {
+      "case_signed_balance": {
+        "apk_sha256": "62fea5529b754929b6f10b55f1e268f40a6c58d9091049a378c084f006da5279",
+        "hap_sha256": "f51410bb2d87b9f44f1c2d4e12c700b7f3bb6d8e0ac50e73c744951e13b0fe00",
+        "trace_steps": [
+          9,
+          5,
+          53
+        ]
+      },
+      "case_snapshot_note": {
+        "apk_sha256": "a940ba09f23e38211e1519d1f7c7aeefa7843f0e5fa40b8c7d382ded925a1e81",
+        "hap_sha256": "844adc871f37d46f93e4bf193870a788e4cfa0c5166a8a27779c3782c922885e",
+        "trace_steps": [
+          13
+        ]
+      }
+    }
+  },
+  "tests": {
+    "passed": 165,
+    "raw_log": "artifacts/evidence-20261102/pytest-final-20261102.log"
+  },
+  "physical_device_behavior": "not_run",
+  "android_device_behavior": "not_run",
+  "developer_signing": "not_run",
+  "source": "AI-assisted independent sealed test, later unsealed; not external real application or human blind test",
+  "external_application": "Fossify Calculator 1.4.0: JNI blocked, no HAP",
+  "package": "output/deliverables/HongQian-20261102-evidence.zip"
+}

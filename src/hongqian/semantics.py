@@ -28,13 +28,32 @@ def java_string(value):
     return str(value)
 
 
+# BMP decimal-digit blocks verified against JDK 21 Character.digit(char, 10).
+# Java parseInt consumes UTF-16 chars, so astral numeric code points are rejected.
+JAVA_DIGIT_STARTS = (48, 1632, 1776, 1984, 2406, 2534, 2662, 2790, 2918,
+                     3046, 3174, 3302, 3430, 3558, 3664, 3792, 3872, 4160,
+                     4240, 6112, 6160, 6470, 6608, 6784, 6800, 6992, 7088,
+                     7232, 7248, 42528, 43216, 43264, 43472, 43504, 43600,
+                     44016, 65296)
+
+
 def parse_int(value):
-    if not isinstance(value, str) or not re.fullmatch(r"[+-]?[0-9]+", value):
+    if not isinstance(value, str) or not value:
         raise BehaviorError("Java Integer.parseInt: invalid decimal input")
-    result = int(value)
-    if not -(2**31) <= result < 2**31:
-        raise BehaviorError("Java Integer.parseInt: int32 overflow")
-    return result
+    negative = value[0] == "-"
+    index = 1 if value[0] in "+-" else 0
+    if index == len(value):
+        raise BehaviorError("Java Integer.parseInt: invalid decimal input")
+    limit, result = (2**31 if negative else 2**31 - 1), 0
+    for char in value[index:]:
+        code = ord(char)
+        digit = next((code - start for start in JAVA_DIGIT_STARTS if 0 <= code - start < 10), -1)
+        if digit < 0:
+            raise BehaviorError("Java Integer.parseInt: invalid decimal input")
+        if result > (limit - digit) // 10:
+            raise BehaviorError("Java Integer.parseInt: int32 overflow")
+        result = result * 10 + digit
+    return -result if negative else result
 
 
 def widgets(ir):

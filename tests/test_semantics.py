@@ -16,7 +16,7 @@ def test_java_int32_contract(a, op, b, expected):
     assert run_trace(ir, [{"click": "go"}])["snapshots"][-1]["text"]["result"] == expected
 
 
-@pytest.mark.parametrize("value", ["", " 1", "1 ", "1.0", "0x10", "2147483648", "-2147483649", "１２"])
+@pytest.mark.parametrize("value", ["", " 1", "1 ", "1.0", "0x10", "2147483648", "-2147483649", "²"])
 def test_parse_int_does_not_silently_use_js_number_semantics(value):
     with pytest.raises(BehaviorError): parse_int(value)
 

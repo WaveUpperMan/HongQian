@@ -16,3 +16,9 @@
 - Use the user's developer account for eventual signing; generated public code
   must contain no private key, password or device-bound certificate material.
 - Source PDFs in the parent folder remain the competition rule references.
+- User requires complete project traceability: keep dated work logs in records/,
+  retain original failed runs, command/exit logs, tool versions, source/APK/HAP
+  hashes and AI-use records. Use fresh directories for corrected reruns.
+- Provide a reviewable evidence index and local integrity-checked source/evidence
+  package for milestones. Never include private signing material or SDK caches;
+  never describe a local package as an actual competition upload.

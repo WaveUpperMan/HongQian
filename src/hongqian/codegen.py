@@ -4,7 +4,7 @@ Generation is not a successful HarmonyOS build. No certificate is embedded.
 """
 from pathlib import Path
 import json
-from .semantics import validate_ir, widgets, expression_type
+from .semantics import validate_ir, widgets, expression_type, JAVA_DIGIT_STARTS
 
 
 def quoted(value):
@@ -50,11 +50,23 @@ def render_page(ir):
              "  static rem(a: number, b: number): number {",
              "    if (b === 0) { throw new Error('Java ArithmeticException: divide by zero'); }",
              "    return (a % b) | 0;", "  }",
+             "  static digit(code: number): number {",
+             "    for (const start of " + json.dumps(JAVA_DIGIT_STARTS) + ") {",
+             "      const digit: number = code - start;",
+             "      if (digit >= 0 && digit < 10) { return digit; }",
+             "    }", "    return -1;", "  }",
              "  static parse(value: string): number {",
-             "    if (!/^[+-]?[0-9]+$/.test(value)) { throw new Error('Java NumberFormatException'); }",
-             "    const n: number = Number(value);",
-             "    if (!Number.isInteger(n) || n < -2147483648 || n > 2147483647) { throw new Error('Java NumberFormatException'); }",
-             "    return n;", "  }", "}", "", "@Entry", "@Component", "struct Index {"]
+             "    if (value.length === 0) { throw new Error('Java NumberFormatException'); }",
+             "    const negative: boolean = value.charCodeAt(0) === 45;",
+             "    let index: number = (negative || value.charCodeAt(0) === 43) ? 1 : 0;",
+             "    if (index === value.length) { throw new Error('Java NumberFormatException'); }",
+             "    const limit: number = negative ? 2147483648 : 2147483647;",
+             "    let result: number = 0;",
+             "    for (; index < value.length; index++) {",
+             "      const digit: number = JavaInt.digit(value.charCodeAt(index));",
+             "      if (digit < 0 || result > Math.floor((limit - digit) / 10)) { throw new Error('Java NumberFormatException'); }",
+             "      result = result * 10 + digit;",
+             "    }", "    return (negative ? -result : result) | 0;", "  }", "}", "", "@Entry", "@Component", "struct Index {"]
     for s in ir["state"]:
         lines.append("  @State private s_" + s["name"] + ": " + ("number" if s["type"] == "int" else "string") + " = " + quoted(s["initial"]) + ";")
     for ident, w in controls.items():
