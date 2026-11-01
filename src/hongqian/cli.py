@@ -10,6 +10,7 @@ from .frontend import analyze_apk, ROOT
 from .codegen import generate_project
 from .semantics import run_trace
 from .toolchain import DEFAULT_IDES, build_project
+from .emulator_evidence import record_emulator_result
 
 
 def write_json(path, value):
@@ -43,6 +44,7 @@ def migrate(apk, output, convert=False, sdk_version="6.0.0(20)", jadx=None):
               "apk_analysis": ir["status"], "native_project_generated": generated,
               "harmony_build": "not_run", "signing": "not_run", "installation": "not_run",
               "android_device_behavior": "not_run", "harmony_device_behavior": "not_run",
+              "harmony_emulator_behavior": "not_run",
               "device_behavior_comparison": "not_run", "diagnostics": ir["diagnostics"]}
     write_json(dest / "report.json", report)
     lines = ["# APK migration report", "", f"APK SHA-256: `{ir['source']['sha256']}`", "", "| Stage | Result |", "|---|---|"]
@@ -60,6 +62,8 @@ def main(argv=None):
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("doctor", help="Read-only environment report")
+    record = sub.add_parser("record-emulator", help="Record passed HAP-bound emulator evidence, not physical-device verification")
+    record.add_argument("result", help="Per-fixture result.json from verify_harmony_emulator.py")
     build = sub.add_parser("build", help="Compile a generated project into an unsigned HAP, not installation")
     build.add_argument("project", help="The generated harmony project directory")
     build.add_argument("--ide", help="DevEco Studio installation directory")
@@ -77,6 +81,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.command == "doctor": result = doctor()
+        elif args.command == "record-emulator": result = record_emulator_result(args.result)
         elif args.command == "build":
             result = build_project(args.project, args.ide, args.work_root, args.cache_root)
         elif args.command == "trace":

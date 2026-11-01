@@ -13,6 +13,8 @@
 | DevEco Studio自动签名 | 下一阶段部署 | https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-signing-auto.md |
 | 本地真机运行 | 下一阶段设备验收 | https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-run-device.md |
 | 模拟器与真机差异 | 限定测评结论 | https://developer.huawei.com/consumer/cn/doc/doccenter-deveco-studio/ide-emulator-specification.md |
+| OpenHarmony UITest CLI源码 | 核对输入、点击及硬件键盘事件语义 | https://github.com/openharmony/testfwk_arkxtest/blob/master/uitest/input/ui_input.cpp |
+| OpenHarmony bm工具 | 核对安装错误及系统账号就绪问题 | https://github.com/openharmony/docs/blob/master/zh-cn/application-dev/tools/bm-tool.md |
 | Push Kit端云流程 | 说明服务端依赖边界 | https://developer.huawei.com/consumer/cn/doc/doccenter-capabilities/push-server-intro.md |
 | CodeArts Android改造实践 | 已有源码迁移路线 | https://support.huaweicloud.com/bestpractice-codeartsagent/codeartsagent_bp_0051.html |
 | HMOS Migrator预印本，2026-10-23 | 已有迁移与回放验证研究 | https://arxiv.org/abs/2610.33197 |

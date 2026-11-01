@@ -53,18 +53,48 @@ SDK 编译成功不代表已在最低版本系统上运行通过。
 HypervisorPlatform、VirtualMachinePlatform均未启用；系统是Windows11家庭版。
 `scripts/configure_emulator_windows.ps1` 默认只诊断，`-Enable`模式需要管理员权限，
 启用系统现有这两项组件并保留日志，明确不自动重启。用户已授权本次启用操作，
-管理员执行已完成，两项均返回RestartNeeded=true；尚未重启。
-日志与JSON位于 `D:/HarmonyTools/host-setup`。重启后仍须重新验证模拟器是否能启动，
-不能把组件安装等同于模拟器运行成功。
+管理员执行已完成，两项均返回RestartNeeded=true。用户重启后已实际核验
+HypervisorPresent=true，模拟器输出Windows Hypervisor Platform accelerator is operational，
+随后四份HAP均完成安装及交互。系统组件日志位于 `D:/HarmonyTools/host-setup`。
 
 完整Hyper-V角色不受Windows家庭版支持；这里没有使用非官方脚本强装完整角色。
-家庭版现有虚拟化组件是否足以让此版本鸿蒙模拟器运行，尚待重启后实测。
+本机家庭版配合这两项现有组件，已实际运行此版本模拟器。
 参见[华为模拟器错误码00801001](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/ide-emulator-faqs)
 及[微软Hyper-V版本要求](https://learn.microsoft.com/en-us/windows-server/virtualization/hyper-v/get-started/install-hyper-v)。
 
 基础 ArkUI 应用通常可在模拟器上免签安装；部分 Kit 另有签名要求。
 模拟器测试只能记录为模拟器运行，不能写成物理真机验证或真机性能测评。
 本项目的安装与交互结论以对应 HAP 哈希、hdc 日志和界面证据为准。
+
+## 模拟器交互复现与结果登记
+
+模拟器首次冷启动需要等待系统初始化；HDC连接成功可能早于桌面及系统账号就绪。
+验证脚本以`bootevent.boot.completed=true`和型号`emulator`作为就绪条件，
+仅接受明确的本地回环TCP目标（默认127.0.0.1:10001）。
+
+```powershell
+.\.venv\Scripts\python.exe scripts\verify_harmony_emulator.py --out D:/HarmonyTools/evidence/new-smoke
+```
+
+使用SDK自带hdc与设备内置UITest，按实际界面中唯一的应用控件ID和当前bounds操作，
+不硬编码按钮坐标。每步保存布局JSON、截图、命令输出、APK/HAP哈希与工具/设备信息。
+输入替换采用当前控件聚焦后Ctrl+A、Delete与硬件文本事件，随后核验实际文本。
+点击和输入之前检查窗口归属、焦点和输入法隐私弹窗；首次隐私协议由用户本人确认。
+脚本不会自动点击同意，也不会把输入法服务页面算成迁移应用的界面。
+
+通过后，对四个结果分别执行：
+
+```powershell
+.\.venv\Scripts\python.exe -m hongqian record-emulator D:/HarmonyTools/evidence/new-smoke/counter/result.json
+```
+
+将counter替换为echo、sum、counter_variant登记其他样例。登记命令核验当前构建、
+APK与HAP哈希、每步保存的界面文本及截图，再写入`installation=passed_emulator_unsigned`
+和`harmony_emulator_behavior=passed`。物理设备字段和签名状态分别保留，重建后清空
+旧模拟器状态及当前证据指针，历史证据文件保留。
+
+2026-11-01实测：镜像包版本7.0.0.107，Guest自行报告OpenHarmony-7.0.0.105、API26，
+二者分别原样记录，不改写成同一版本。四样例17个界面状态检查均通过。
 
 ## 真机调试签名
 

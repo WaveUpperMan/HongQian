@@ -51,3 +51,10 @@ Codegen must validate identifiers and supported operations before generating tex
 The CLI must refuse overwriting nonempty output directories by default.
 Generated projects and reports must clearly state whether HarmonyOS compilation,
 signing, installation and device behavior tests actually ran.
+
+Report stages are outside the migration IR schema. `installation` may explicitly
+be `passed_emulator_unsigned`; `harmony_emulator_behavior` records emulator-only
+observations. `harmony_device_behavior` remains the physical-device stage.
+An emulator result does not establish signing, Android-device execution or
+cross-device comparison. Recording must bind the current build and HAP hash;
+rebuilding clears the current emulator result while preserving historical files.

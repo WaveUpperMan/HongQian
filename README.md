@@ -15,10 +15,12 @@
 - 对 Service、JNI、多 DEX、未知业务语句等明确阻塞。
 - 提供主机端语义测试和独立 Java 字节码 / 生成逻辑对照。
 - 使用实际 DevEco/HarmonyOS SDK 构建未签名 HAP，保留独立构建证据。
+- 四个自建正例在本地鸿蒙模拟器免签安装并通过17个界面状态检查。
 
-**四个自建正例均已通过实际 SDK 的原生 HAP 编译。**
-HAP 签名、安装和设备交互是另外的验收步骤。只执行 convert 时，各后续阶段仍为
-`not_run`；执行 build 并核验新产物后，编译阶段才会成为 `passed_unsigned`。
+**已打通当前支持子集的 APK → 原生 HAP → 鸿蒙模拟器交互链路。**
+测试对象为3类自建样例和1个变体，不是外部应用盲测。开发者签名、物理真机和
+安卓/鸿蒙双端设备对照尚未验收。只执行convert时后续阶段仍为`not_run`；
+build验证编译，模拟器脚本另存运行证据，record-emulator再核验并登记对应HAP的结果。
 
 ## 本机快速使用（PowerShell）
 
@@ -49,6 +51,18 @@ HAP 签名、安装和设备交互是另外的验收步骤。只执行 convert �
 ```powershell
 .\.venv\Scripts\python.exe scripts\run_validation.py --build
 ```
+
+启动并连接本地模拟器后，可运行实际交互验证：
+
+```powershell
+.\.venv\Scripts\python.exe scripts\verify_harmony_emulator.py --out D:/HarmonyTools/evidence/my-new-run
+.\.venv\Scripts\python.exe -m hongqian record-emulator D:/HarmonyTools/evidence/my-new-run/counter/result.json
+```
+
+输出目录必须是新的英文路径。每个样例分别登记；该命令会核验当前构建、HAP哈希、
+界面结构及截图，拒绝复用旧构建结果。新一次build会重置当前模拟器验收状态。
+输入法首次使用页面需要用户本人处理；脚本遇到隐私确认会阻塞，不自动接受。
+最新本地结果见[验证记录](docs/verification-20261101.md)。
 
 ## 重建环境和样例
 
