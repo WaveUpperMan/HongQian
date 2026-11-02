@@ -79,3 +79,10 @@ DevEco Studio安装在D:/HarmonyTools/DevEco Studio，SDK包26.0.0.105（API26�
 用户随后要求优先开源到本人GitHub并方便团队协作；发布状态见上述github-publish.md。
 从这一步衔接，先盘点并选定可审计的真实样本，不重复从零做账户注册、SDK安装或旧样例。
 如果用户在新聊天提出不同目标，以新指令为准。
+
+## GitHub协作入口（2026-11-03）
+
+公开仓库为https://github.com/WaveUpperMan/HongQian ，本地main跟踪origin/main。
+首次已推送完整6提交；502e850对应代码的GitHub Windows CI实际202项测试与7组主机对照通过。
+发布回执见records/2026-11-03/github-publish.md，团队流程见CONTRIBUTING.md。
+凭据由系统Git Credential Manager保存，不进入仓库。没有新增真实APK迁移或设备验收结论。
