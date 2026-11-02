@@ -12,6 +12,15 @@ output/
 *.cer
 *.jks
 *.keystore
+*.pem
+*.key
+*.pfx
+.env
+.env.*
+!.env.example
+*.apk
+*.hap
+ci-logs/
 local.properties
 .hvigor/
 oh_modules/

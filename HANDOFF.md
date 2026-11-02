@@ -36,7 +36,8 @@ XML行/列、文字/按钮/输入框、XML点击、状态字段、条件和int32
 
 1. AGENTS.md、README.md。
 2. docs/support-matrix.md、docs/ir-contract.md：支持边界与IR契约。
-3. docs/verification-20261102.md、records/2026-11-02/work-log.md、evidence-index.json。
+3. docs/verification-20261102.md、records/2026-11-02/work-log.md、records/2026-11-02/evidence-index.json。
+   本次续接见records/2026-11-02/real-apk-work-log.md、handoff-audit.json和github-publish.md。
 4. docs/toolchain.md、docs/ai-use-log.md；正式提交前重读父目录两份原始比赛PDF。
 
 里程碑证据包：output/deliverables/HongQian-20261102-evidence.zip，约8.1MB，
@@ -72,6 +73,9 @@ DevEco Studio安装在D:/HarmonyTools/DevEco Studio，SDK包26.0.0.105（API26�
 用户询问下一步后，本聊天建议先完成一个真实开源APK的主要功能迁移：
 选择轻量、开源、单页面应用，扩展常见动态点击事件等通用能力；
 随后做拖入APK、展示迁移问题、一键构建与运行结果的图形操作台；再扩展本地存储、
-多页面和状态恢复。尚未选定具体真实应用，也尚未实现普通setOnClickListener/图形界面。
+多页面和状态恢复。尚未选定具体真实应用，尚无图形界面。
+续接中已实现onCreate顶层一次性匿名View.OnClickListener与稳定局部控件捕获，
+全套202项本地测试通过；新增37项只验证解码Java/IR，尚无此扩展的真实APK/HAP/模拟器证据。
+用户随后要求优先开源到本人GitHub并方便团队协作；发布状态见上述github-publish.md。
 从这一步衔接，先盘点并选定可审计的真实样本，不重复从零做账户注册、SDK安装或旧样例。
 如果用户在新聊天提出不同目标，以新指令为准。
