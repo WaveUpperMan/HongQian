@@ -40,6 +40,10 @@ class Translator:
         self.bindings = {}
         self.states = {}
         self.field_types = {}
+        self.local_bindings = {}
+        self.allow_startup_locals = False
+        self.in_listener = False
+        self.dynamic_handlers = {}
         self.layout_seen = False
         self.ids = {}
         public = resources / "res/values/public.xml"
@@ -106,13 +110,15 @@ class Translator:
         if not self.layout_seen:
             raise Unsupported("findViewById before setContentView is unsupported")
         if isinstance(lookup, J.This):
-            if (lookup.qualifier or lookup.prefix_operators or lookup.postfix_operators
+            if (not self.activity_this(lookup.qualifier) or lookup.prefix_operators or lookup.postfix_operators
                     or len(lookup.selectors or []) != 1):
                 raise Unsupported("Unsupported findViewById receiver")
             lookup = lookup.selectors[0]
         if (not self.plain_call(lookup, "findViewById", 1)
                 or lookup.qualifier not in (None, "", "this")):
             raise Unsupported("Only direct findViewById widget lookup is supported")
+        if self.in_listener and lookup.qualifier == "this":
+            raise Unsupported("Anonymous listener this is not the Activity")
         ident = self.resource(lookup.arguments[0], "id")
         controls = widgets(self.ir)
         allowed = {"TextView": {"text", "button", "input"}, "EditText": {"input"}, "Button": {"button"}}
@@ -127,9 +133,10 @@ class Translator:
             ident = self.lookup_widget(node.expression, self.widget_type(node.type))
             return ident, list(getattr(node, "selectors", None) or [])
         name, calls = self.chain(node)
-        if name not in self.bindings:
+        bindings = {**self.bindings, **self.local_bindings} if self.allow_startup_locals else self.bindings
+        if name not in bindings:
             raise Unsupported("Unknown widget receiver: " + name)
-        return self.bindings[name], calls
+        return bindings[name], calls
 
     def input_expression(self, node):
         ident, calls = self.widget_receiver(node)
@@ -173,13 +180,31 @@ class Translator:
             return result
         self.ir["ui"] = visit(ET.parse(path).getroot())
 
-    @staticmethod
-    def chain(n):
-        if isinstance(n, J.This) and not n.qualifier and n.selectors and isinstance(n.selectors[0], J.MemberReference):
+    def activity_this(self, qualifier):
+        if qualifier:
+            return qualifier in {self.activity_name, self.activity_qualified}
+        return not self.in_listener
+
+    def chain(self, n):
+        if (isinstance(n, J.This) and self.activity_this(n.qualifier)
+                and n.selectors and isinstance(n.selectors[0], J.MemberReference)):
+            first = n.selectors[0]
+            if first.qualifier or first.selectors or first.prefix_operators or first.postfix_operators:
+                raise Unsupported("Activity field selector must be plain")
+            if first.member not in self.states and first.member not in self.field_types:
+                raise Unsupported("Explicit Activity this cannot refer to a startup local")
             return n.selectors[0].member, list(n.selectors[1:])
         if isinstance(n, J.MemberReference) and n.qualifier in {None, "", "this"}:
+            if self.in_listener and n.qualifier == "this":
+                raise Unsupported("Anonymous listener this is not the Activity")
+            if n.qualifier == "this" and n.member not in self.states and n.member not in self.field_types:
+                raise Unsupported("Explicit Activity this cannot refer to a startup local")
             return n.member, list(n.selectors or [])
         if isinstance(n, J.MethodInvocation) and n.qualifier:
+            if self.in_listener and (n.qualifier == "this" or n.qualifier.startswith("this.")):
+                raise Unsupported("Anonymous listener this is not the Activity")
+            if n.qualifier.startswith("this.") and n.qualifier[5:] not in self.field_types:
+                raise Unsupported("Explicit Activity this cannot refer to a startup local")
             call = copy(n)
             call.qualifier = ""
             call.selectors = []
@@ -216,18 +241,83 @@ class Translator:
             name, calls = self.chain(n)
             if not calls and name in self.states:
                 result = {"kind": "state", "name": name}
-            elif name in self.bindings:
+            elif name in self.bindings or (self.allow_startup_locals and name in self.local_bindings):
                 result = self.input_expression(n)
             else: raise Unsupported("Unknown expression or call: " + name)
         for op in reversed(getattr(n, "prefix_operators", []) or []):
             result = {"kind": "unary", "operator": op, "operand": result}
         return result
 
-    def statements(self, statements, startup=False):
+    def bind_widget(self, value, declared):
+        cast = declared
+        if isinstance(value, J.Cast):
+            if (getattr(value, "selectors", None) or getattr(value, "prefix_operators", None)
+                    or getattr(value, "postfix_operators", None)):
+                raise Unsupported("Widget binding must be a plain findViewById cast")
+            cast = self.widget_type(value.type)
+            value = value.expression
+        ident = self.lookup_widget(value, cast)
+        allowed = {"TextView": {"text", "button", "input"}, "EditText": {"input"}, "Button": {"button"}}
+        if widgets(self.ir)[ident]["type"] not in allowed[declared]:
+            raise Unsupported("findViewById declaration does not match layout widget")
+        return ident
+
+    def is_listener_type(self, reference):
+        name = self.type_name(reference)
+        if name == "View.OnClickListener":
+            return self.resolves_type(J.ReferenceType(name="View"), "android.view.View")
+        return self.resolves_type(reference, "android.view.View.OnClickListener")
+
+    def register_listener(self, ident, creator):
+        control = widgets(self.ir)[ident]
+        if control["type"] != "button" or "on_click" in control:
+            raise Unsupported("Listener requires an unbound Button; replacement/XML conflicts are unsupported")
+        if (not isinstance(creator, J.ClassCreator) or creator.qualifier or creator.arguments
+                or creator.constructor_type_arguments or creator.prefix_operators or creator.postfix_operators
+                or creator.selectors or not self.is_listener_type(creator.type)
+                or not creator.body or len(creator.body) != 1
+                or not isinstance(creator.body[0], J.MethodDeclaration)):
+            raise Unsupported("Only a plain anonymous View.OnClickListener with one callback is supported")
+        method = creator.body[0]
+        if (method.name != "onClick" or method.return_type is not None or method.modifiers != {"public"}
+                or method.type_parameters or method.throws or method.body is None
+                or len(method.parameters) != 1 or method.parameters[0].varargs
+                or not self.resolves_type(method.parameters[0].type, "android.view.View")):
+            raise Unsupported("Anonymous callback must be public void onClick(View)")
+        parameter = method.parameters[0].name
+        if parameter in self.states or parameter in self.field_types or parameter in self.local_bindings or parameter == self.startup_parameter:
+            raise Unsupported("Callback parameter shadowing requires symbol resolution")
+        for statement in method.body:
+            for _, node in statement:
+                qualifier = getattr(node, "qualifier", None)
+                if ((isinstance(node, J.MemberReference) and node.member == parameter and not qualifier)
+                        or qualifier == parameter or (isinstance(qualifier, str) and qualifier.startswith(parameter + "."))):
+                    raise Unsupported("Callback View parameter use is unsupported")
+        index = len(self.dynamic_handlers)
+        name = "hq_listener_" + str(index)
+        while name in self.application_methods or name in self.dynamic_handlers:
+            index += 1
+            name = "hq_listener_" + str(index)
+        self.dynamic_handlers[name] = method
+        control["on_click"] = name
+
+    def statements(self, statements, startup=False, top_level=True):
         operations = []
         for statement in statements or []:
             if isinstance(statement, J.BlockStatement):
-                operations.extend(self.statements(statement.statements, startup))
+                operations.extend(self.statements(statement.statements, startup, top_level=False))
+                continue
+            if isinstance(statement, J.LocalVariableDeclaration):
+                if not startup or not top_level or statement.modifiers - {"final"} or statement.annotations:
+                    raise Unsupported("Only top-level onCreate widget locals are supported")
+                declared = self.widget_type(statement.type)
+                for declaration in statement.declarators:
+                    name = declaration.name
+                    if (declaration.dimensions or declaration.initializer is None
+                            or name in self.states or name in self.field_types or name in self.local_bindings
+                            or name == self.startup_parameter):
+                        raise Unsupported("Invalid or shadowing widget local")
+                    self.local_bindings[name] = self.bind_widget(declaration.initializer, declared)
                 continue
             if isinstance(statement, J.IfStatement):
                 def body(s): return s.statements if isinstance(s, J.BlockStatement) else [s]
@@ -249,20 +339,9 @@ class Translator:
             if isinstance(n, J.Assignment):
                 target = self.field(n.expressionl)
                 if startup and target in self.field_types and n.type == "=":
-                    declared = self.field_types[target]
-                    value = n.value
-                    cast = declared
-                    if isinstance(value, J.Cast):
-                        if (getattr(value, "selectors", None) or getattr(value, "prefix_operators", None)
-                                or getattr(value, "postfix_operators", None)):
-                            raise Unsupported("Widget binding must be a plain findViewById cast")
-                        cast = self.widget_type(value.type)
-                        value = value.expression
-                    ident = self.lookup_widget(value, cast)
-                    allowed = {"TextView": {"text", "button", "input"}, "EditText": {"input"}, "Button": {"button"}}
-                    if widgets(self.ir)[ident]["type"] not in allowed[declared]:
-                        raise Unsupported("findViewById declaration does not match layout widget")
-                    self.bindings[target] = ident
+                    if target in self.bindings:
+                        raise Unsupported("Widget field rebinding requires alias/lifecycle analysis")
+                    self.bindings[target] = self.bind_widget(n.value, self.field_types[target])
                     continue
                 if target not in self.states: raise Unsupported("Unknown state assignment: " + target)
                 expression = self.expr(n.value)
@@ -277,6 +356,12 @@ class Translator:
                 operations.append({"op": "assign", "target": name, "expr": {"kind": "binary", "operator": op, "left": {"kind": "state", "name": name}, "right": {"kind": "literal", "value": 1}}})
                 continue
             ident, calls = self.widget_receiver(n)
+            if (len(calls) == 1 and self.plain_call(calls[0], "setOnClickListener", 1)
+                    and calls[0].qualifier in (None, "")):
+                if not startup or not top_level:
+                    raise Unsupported("Listener registration must be top-level in onCreate")
+                self.register_listener(ident, calls[0].arguments[0])
+                continue
             if (len(calls) == 1 and self.plain_call(calls[0], "setText", 1)
                     and calls[0].qualifier in (None, "")):
                 operations.append({"op": "set_text", "target": ident, "expr": self.expr(calls[0].arguments[0])})
@@ -288,6 +373,8 @@ class Translator:
         self.imports = tree.imports
         if len(tree.types) != 1 or not isinstance(tree.types[0], J.ClassDeclaration): raise Unsupported("Single Java class required")
         cls = tree.types[0]
+        self.activity_name = cls.name
+        self.activity_qualified = self.ir["source"]["package_name"] + "." + cls.name
         if not cls.extends or not self.resolves_type(cls.extends, "android.app.Activity"): raise Unsupported("Only direct android.app.Activity is supported")
         if cls.implements: raise Unsupported("Interface callbacks are unsupported")
         if any(not isinstance(item, (J.FieldDeclaration, J.MethodDeclaration)) for item in cls.body):
@@ -316,6 +403,7 @@ class Translator:
                 for d in field.declarators: self.field_types[d.name] = typ
         if cls.constructors: raise Unsupported("Explicit constructors unsupported")
         methods = {m.name: m for m in cls.methods}
+        self.application_methods = set(methods)
         if len(methods) != len(cls.methods): raise Unsupported("Overloaded callbacks unsupported")
         if "onCreate" not in methods: raise Unsupported("No onCreate")
         startup = methods.pop("onCreate")
@@ -328,12 +416,14 @@ class Translator:
         if self.startup_parameter in self.states or self.startup_parameter in self.field_types:
             raise Unsupported("Startup parameter shadowing requires symbol resolution")
         self.check_startup_super(startup.body)
+        self.allow_startup_locals = True
         self.ir["on_start"] = self.statements(startup.body, startup=True)
+        self.allow_startup_locals = False
         def callbacks(node):
             out = {node["on_click"]} if "on_click" in node else set()
             for child in node.get("children", []): out |= callbacks(child)
             return out
-        required = callbacks(self.ir["ui"])
+        required = callbacks(self.ir["ui"]) - self.dynamic_handlers.keys()
         if set(methods) != required: raise Unsupported("Unknown/unreferenced application methods or missing handlers")
         for name in sorted(required):
             method = methods[name]
@@ -345,6 +435,12 @@ class Translator:
             if method.parameters[0].name in self.states or method.parameters[0].name in self.bindings:
                 raise Unsupported("Parameter shadowing requires symbol resolution")
             self.ir["handlers"].append({"name": name, "operations": self.statements(method.body)})
+        self.in_listener = True
+        self.allow_startup_locals = True
+        for name, method in self.dynamic_handlers.items():
+            self.ir["handlers"].append({"name": name, "operations": self.statements(method.body)})
+        self.in_listener = False
+        self.allow_startup_locals = False
 
     def check_startup_super(self, statements):
         flattened = []

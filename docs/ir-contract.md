@@ -23,6 +23,9 @@ sources are test oracles, never converter inputs. Missing semantics are blockers
 ```
 
 UI types: column, row, text, button, input. IDs must be unique identifiers.
+Both XML clicks and supported anonymous Button listeners normalize to `on_click`
+and a handler. Listener callbacks are not executed during startup; captured widget
+bindings must remain stable. Listener registration itself adds no state operation.
 Input widgets have optional initial `text`. Only column/row have children.
 State types: int, string. Integers follow signed Java int32 semantics.
 Operations: assign(state), set_text(widget), if(condition, then[], else[]).

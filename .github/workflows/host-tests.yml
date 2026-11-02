@@ -1,0 +1,51 @@
+name: Windows host validation
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install Python dependencies
+        run: python scripts/run_recorded.py --out ci-logs/install -- python -m pip install -e ".[dev]"
+      - name: Download checksum-pinned Android and JADX tools
+        run: python scripts/run_recorded.py --out ci-logs/bootstrap -- python scripts/bootstrap_tools.py
+      - name: Build self-authored APK fixtures
+        run: python scripts/run_recorded.py --out ci-logs/fixtures -- python scripts/build_android_fixtures.py
+      - name: Decode counter for frontend guard tests
+        run: python scripts/run_recorded.py --out ci-logs/decode -- java -Xmx1024m -cp tools/jadx/lib/jadx-1.5.6-all.jar jadx.cli.JadxCLI --no-debug-info --threads-count 2 -d artifacts/decoded-counter artifacts/apks/counter.apk
+      - name: Run host tests
+        run: python scripts/run_recorded.py --out ci-logs/pytest -- python -m pytest -q
+      - name: Compare original JVM and generated Node logic (host only)
+        run: python scripts/run_recorded.py --out ci-logs/semantics -- python scripts/verify_host_semantics.py
+      - name: Retain command logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: host-validation-logs
+          path: ci-logs/
+          retention-days: 14
+          if-no-files-found: warn

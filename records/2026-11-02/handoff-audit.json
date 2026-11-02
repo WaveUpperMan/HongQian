@@ -1,0 +1,39 @@
+{
+  "date_local": "2026-11-02",
+  "timezone": "Asia/Shanghai",
+  "scope": "Read-only revalidation of saved milestone evidence; no new device execution",
+  "audited_milestone_commit": "e961a3eb3ba3dede43c0056b1b30eeb956e8ec36",
+  "handoff_head_commit": "6723172da08afbbd9bce7e5d72d24c6562539632",
+  "raw_result": "artifacts/real-apk-20261102/handoff-audit-v1/audit-result.json",
+  "raw_result_sha256": "f96747cd5b5260b5028f016cc3249837fad5d1df6ed4e6d3ecbf4f86c7562477",
+  "execution_record": "artifacts/real-apk-20261102/handoff-audit-v1/execution/execution.json",
+  "execution_record_sha256": "637ad8c854af153bece643cb4840db86b6fe3d8a5c17a23caed0956536b655dc",
+  "returncode": 0,
+  "passed": true,
+  "errors": [],
+  "archive": {
+    "path": "output/deliverables/HongQian-20261102-evidence.zip",
+    "bytes": 8148730,
+    "sha256": "fff3f9dd681b0f06b5c541a5066b8cdcf3f0c30d02b4e27035fa54133d54c73a",
+    "verified_files": 1260,
+    "zip_entries": 1261,
+    "source_files": 74,
+    "source_exact_bytes": 58,
+    "source_newline_only_differences": 16,
+    "source_content_differences": 0,
+    "working_tree_patch_bytes": 0
+  },
+  "saved_evidence": {
+    "first_freeze_hash_matches_index": true,
+    "first_blocked_cases": 2,
+    "preserved_first_failure_files": 7,
+    "final_summary_hash_matches_index": true,
+    "emulator_steps": 80,
+    "widget_text_values": 400,
+    "screenshots": 80,
+    "hap_structures_and_hashes": 2
+  },
+  "not_run": ["developer_signing", "android_device_behavior", "physical_harmony_device_behavior", "cross_device_behavior_comparison"],
+  "entrypoint_correction": "HANDOFF.md abbreviates evidence-index.json; actual file is records/2026-11-02/evidence-index.json",
+  "notes": "The audit compared source against Git milestone objects, not the concurrently changing working tree. Full per-file, per-step and Git command outputs are retained in the raw evidence directory. No previous evidence files were modified."
+}
