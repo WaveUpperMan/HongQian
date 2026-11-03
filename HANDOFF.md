@@ -82,7 +82,9 @@ DevEco Studio安装在D:/HarmonyTools/DevEco Studio，SDK包26.0.0.105（API26�
 
 ## GitHub协作入口（2026-11-03）
 
-公开仓库为https://github.com/WaveUpperMan/HongQian ，本地main跟踪origin/main。
+仓库为https://github.com/WaveUpperMan/HongQian ，本地main跟踪origin/main。
+用户于2026-11-03要求改为私有，已核验private=true；当前已加入的成员只有所有者WaveUpperMan。
+合作者需经所有者邀请后才能访问和按分配权限修改，记录见records/2026-11-03/github-visibility.md。
 首次已推送完整6提交；502e850对应代码的GitHub Windows CI实际202项测试与7组主机对照通过。
 发布回执见records/2026-11-03/github-publish.md，团队流程见CONTRIBUTING.md。
 凭据由系统Git Credential Manager保存，不进入仓库。没有新增真实APK迁移或设备验收结论。

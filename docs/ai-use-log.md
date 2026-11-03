@@ -91,3 +91,7 @@
 核对远程HEAD、README和CI原始artifact。首次远程202项测试、7组JVM/Node主机对照通过。
 认证信息未写入仓库/日志；本地证据、APK/HAP、SDK和签名材料未公开。
 AI编写协作流程与Issue/PR模板、CI及发布回执，没有代填成员账号或邀请未指定成员。
+
+同日用户要求改为私有，AI通过已授权的Git凭据调用官方REST接口，仅修改private=true，
+复查可见性和现有协作者权限后更新说明文档。当前成员只有所有者，没有代加未知合作者。
+原始前后状态与HTTP结果保留于artifacts/github-private-20261103/change-v1。
