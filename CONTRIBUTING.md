@@ -21,8 +21,9 @@ git commit -m "feat: describe the concrete change (AI-assisted)"
 git push -u origin feat/my-change
 ```
 
-公开仓库可由成员fork后发PR；拥有仓库写权限的成员可直接推送功能分支。
-实际邀请协作者由仓库所有者在GitHub管理，成员账号未提供前不代填、不共享账号密码。
+当前仓库为私有。成员须先接受所有者在GitHub Settings → Collaborators发出的邀请，
+具有写权限后可直接推送功能分支并发PR。未受邀用户不能访问此私有仓库。
+成员账号未提供前不代填、不共享账号密码。
 建议分工为转换引擎、验证与证据、操作台与展示，任务先通过Issue认领，避免同时改同一文件。
 
 ## APK与验证

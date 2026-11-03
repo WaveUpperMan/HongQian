@@ -24,7 +24,7 @@
 APK→HAP编译及模拟器运行；外部真实应用迁移成功案例仍为0。
 
 协作入口：[贡献指南](CONTRIBUTING.md)、[交接](HANDOFF.md)、[工作留痕](records/README.md)。
-公开仓库：[WaveUpperMan/HongQian](https://github.com/WaveUpperMan/HongQian)；
+团队私有仓库：[WaveUpperMan/HongQian](https://github.com/WaveUpperMan/HongQian)，仅所有者与受邀成员可访问；
 首次[GitHub主机CI](https://github.com/WaveUpperMan/HongQian/actions/runs/41477151213)
 实际通过202项测试和7组JVM/Node对照，见[发布回执](records/2026-11-03/github-publish.md)。
 代码采用Apache-2.0；文档许可见[说明](docs/LICENSE.md)。SDK、第三方APK和本地证据大文件
