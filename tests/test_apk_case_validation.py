@@ -118,3 +118,8 @@ def test_conversion_finishes_before_oracle_is_opened_and_child_gets_only_apk(tmp
     assert result['passed'], result
     assert result['oracle']['status'] == 'loaded_after_conversion'
     assert result['conversion']['oracle_supplied_to_child'] is False
+    # A later build updates its own report; the conversion-stage evidence stays valid.
+    validation.write_json(output / 'conversion/report.json', {'harmony_build': 'passed_unsigned'})
+    snapshot = result['conversion_report']
+    assert validation.sha256(snapshot['path']) == snapshot['sha256']
+    assert validation.read_json(snapshot['path'])['native_project_generated'] is True

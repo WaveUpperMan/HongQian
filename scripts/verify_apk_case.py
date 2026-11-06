@@ -341,7 +341,12 @@ def verify_case(apk, output, oracle_path, origin_type, *, expected_apk_sha256=No
         ir = read_json(ir_path)
         report = read_json(report_path)
         summary['migration_ir'] = {'path': str(ir_path), 'sha256': sha256(ir_path)}
-        summary['conversion_report'] = {'path': str(report_path), 'sha256': sha256(report_path), 'value': report}
+        # build_project updates conversion/report.json in place with build stages.
+        # Bind the conversion-stage digest to an immutable copy instead.
+        report_snapshot = output / 'conversion-report-snapshot.json'
+        report_snapshot.write_bytes(report_path.read_bytes())
+        summary['conversion_report'] = {'path': str(report_snapshot), 'sha256': sha256(report_snapshot),
+                                        'phase': 'after_conversion_before_build', 'value': report}
         if ir.get('status') != 'supported' or ir.get('source', {}).get('sha256') != digest or report.get('source_apk_sha256') != digest or not report.get('native_project_generated'):
             raise ValueError('Conversion output does not bind a supported generated project to the input APK')
         # Deliberately the first oracle contents read/hash in this process.
