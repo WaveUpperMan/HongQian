@@ -5,6 +5,7 @@ Generation is not a successful HarmonyOS build. No certificate is embedded.
 from pathlib import Path
 import json
 from .semantics import validate_ir, widgets, expression_type, JAVA_DIGIT_STARTS
+from .floating import ARKTS_DOUBLE
 
 
 def quoted(value):
@@ -13,19 +14,26 @@ def quoted(value):
 
 def render_page(ir):
     states, controls = validate_ir(ir)
+    def as_text(e):
+        return ('JavaDouble.text(' if expression_type(e, states, controls) == 'double' else 'String(') + expr(e) + ')'
     def expr(e):
         kind = e["kind"]
         if kind == "literal": return quoted(e["value"])
         if kind == "state": return "this.s_" + e["name"]
         if kind == "input": return "this.w_" + e["id"]
-        if kind == "to_string": return "String(" + expr(e["expr"]) + ")"
+        if kind == "to_string": return as_text(e['expr'])
         if kind == "parse_int": return "JavaInt.parse(" + expr(e["expr"]) + ")"
+        if kind == 'parse_double': return 'JavaDouble.parseDigits(' + expr(e['expr']) + ')'
         if kind == "unary":
             v = expr(e["operand"])
-            return "JavaInt.neg(" + v + ")" if e["operator"] == "-" else "(!" + v + ")"
+            if e['operator'] == '-':
+                return '(-' + v + ')' if expression_type(e, states, controls) == 'double' else 'JavaInt.neg(' + v + ')'
+            return '(!' + v + ')'
         a, b, op = expr(e["left"]), expr(e["right"]), e["operator"]
         t = expression_type(e, states, controls)
-        if op == "+" and t == "string": return "(String(" + a + ") + String(" + b + "))"
+        if op == "+" and t == "string": return '(' + as_text(e['left']) + ' + ' + as_text(e['right']) + ')'
+        if t == 'double' and op in {'+', '-', '*', '/', '%'}:
+            return '(' + a + ' ' + op + ' ' + b + ')'
         helpers = {"+": "add", "-": "sub", "*": "mul", "/": "div", "%": "rem"}
         if op in helpers: return "JavaInt." + helpers[op] + "(" + a + ", " + b + ")"
         return "(" + a + " " + {"==": "===", "!=": "!=="}.get(op, op) + " " + b + ")"
@@ -35,7 +43,13 @@ def render_page(ir):
         for o in items:
             if o["op"] in {"assign", "set_text"}:
                 prefix = "s_" if o["op"] == "assign" else "w_"
-                lines.append(indent + "this." + prefix + o["target"] + " = " + expr(o["expr"]) + ";")
+                value = expr(o['expr'])
+                if o['op'] == 'set_text' and controls[o['target']].get('input_filter') == 'digits':
+                    value = '(' + value + ").replace(/[^0-9]/g, '')"
+                lines.append(indent + "this." + prefix + o["target"] + " = " + value + ";")
+            elif o['op'] == 'try':
+                lines += [indent + 'try {', *ops(o['body'], level + 1), indent + '} catch (hqError) {',
+                          *ops(o['catch'], level + 1), indent + '}']
             else:
                 lines += [indent + "if (" + expr(o["condition"]) + ") {", *ops(o["then"], level + 1), indent + "} else {", *ops(o.get("else", []), level + 1), indent + "}"]
         return lines
@@ -66,7 +80,14 @@ def render_page(ir):
              "      const digit: number = JavaInt.digit(value.charCodeAt(index));",
              "      if (digit < 0 || result > Math.floor((limit - digit) / 10)) { throw new Error('Java NumberFormatException'); }",
              "      result = result * 10 + digit;",
-             "    }", "    return (negative ? -result : result) | 0;", "  }", "}", "", "@Entry", "@Component", "struct Index {"]
+             "    }", "    return (negative ? -result : result) | 0;", "  }", "}", ""]
+    def has_double(node):
+        if isinstance(node, dict):
+            return node.get('kind') == 'parse_double' or (node.get('kind') == 'literal' and type(node.get('value')) is float) or any(has_double(v) for v in node.values())
+        return isinstance(node, list) and any(has_double(v) for v in node)
+    if has_double(ir):
+        lines += ARKTS_DOUBLE.splitlines() + ['']
+    lines += ['@Entry', '@Component', 'struct Index {']
     for s in ir["state"]:
         lines.append("  @State private s_" + s["name"] + ": " + ("number" if s["type"] == "int" else "string") + " = " + quoted(s["initial"]) + ";")
     for ident, w in controls.items():
@@ -75,17 +96,22 @@ def render_page(ir):
     lines += ["", "  aboutToAppear(): void {", *ops(ir.get("on_start", [])), "  }"]
     for handler in ir["handlers"]:
         lines += ["", "  private h_" + handler["name"] + "(): void {", *ops(handler["operations"]), "  }"]
-    def ui(w, level):
+    def ui(w, level, in_row=False):
         i = "  " * level
         ident = quoted(w["id"])
+        weight = '.layoutWeight(1)' if in_row else ''
         if w["type"] in {"column", "row"}:
             parts = [i + ("Column" if w["type"] == "column" else "Row") + "({ space: 12 }) {"]
-            for child in w.get("children", []): parts += ui(child, level + 1)
-            return parts + [i + "}.id(" + ident + ").width('100%')"]
+            for child in w.get("children", []): parts += ui(child, level + 1, w['type'] == 'row')
+            return parts + [i + '}.id(' + ident + ')' + (weight or ".width('100%')")]
         base = "this.w_" + w["id"]
-        if w["type"] == "text": return [i + "Text(" + base + ").id(" + ident + ").fontSize(22)"]
-        if w["type"] == "input": return [i + "TextInput({ text: " + base + " }).id(" + ident + ")", i + "  .onChange((value: string) => { " + base + " = value; })"]
-        line = i + "Button(" + base + ").id(" + ident + ")"
+        if w["type"] == "text": return [i + "Text(" + base + ").id(" + ident + ").fontSize(22)" + weight]
+        if w["type"] == "input":
+            filters = ".type(InputType.Number).inputFilter('[0-9]*')" if w.get('input_filter') == 'digits' else ''
+            value = "value.replace(/[^0-9]/g, '')" if w.get('input_filter') == 'digits' else 'value'
+            return [i + 'TextInput({ text: ' + base + ' }).id(' + ident + ')' + weight + filters,
+                    i + '  .onChange((value: string) => { ' + base + ' = ' + value + '; })']
+        line = i + "Button(" + base + ").id(" + ident + ")" + weight
         if "on_click" in w: line += ".onClick(() => { this.h_" + w["on_click"] + "(); })"
         return [line]
     lines += ["", "  build() {", "    Column({ space: 16 }) {", *ui(ir["ui"], 3), "    }.padding(24).width('100%').height('100%')", "  }", "}", ""]

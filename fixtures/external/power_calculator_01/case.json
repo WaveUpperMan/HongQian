@@ -1,0 +1,41 @@
+{
+  "date_local": "2026-11-05",
+  "candidate": "Power Calculator",
+  "repository": "https://github.com/SumitBisht/Power-Calculator",
+  "upstream_commit": "ed9ba713878dc1bf51d003e85a59b0991338e525",
+  "upstream_commit_date": "2011-06-27T23:29:47+05:30",
+  "license": "MIT",
+  "license_sha256": "bd72598c96c0f392f874a9a56d6737e73346625782a7f5177ac9a10b4d487928",
+  "distribution_kind": "Original APK files committed by upstream author in Releases/ directory; not GitHub Release assets; not rebuilt or modified by HongQian",
+  "manifest_version_for_filename_0_1": {
+    "package": "net.sf.calculator",
+    "activity": "net.sf.calculator.sumit_calc",
+    "versionName": "1.0",
+    "versionCode": "1"
+  },
+  "selected_input": {
+    "upstream_path": "Releases/Calculator0.1.apk",
+    "bytes": 15191,
+    "sha256": "b3314fd00af283b7a136fe4f3331e0dc895c2f54ef2b1f9c4f74740fa66d302f",
+    "git_blob_sha1": "d79db2763d4ebebbb4ef97e7e278e2316345ce17",
+    "matches_git_blob_bytes": true,
+    "source_url": "https://github.com/SumitBisht/Power-Calculator/blob/ed9ba713878dc1bf51d003e85a59b0991338e525/Releases/Calculator0.1.apk"
+  },
+  "selected_reason": "15KB complete external bill-cost calculator; single direct Activity, three inputs/button/text, no AndroidX/native libraries or app permissions",
+  "first_conversion": {
+    "report": "artifacts/real-apk-20261105/candidate-study-1/power-01-conversion-first/report.json",
+    "returncode": 2,
+    "blocker": "Interface callbacks are unsupported",
+    "native_project_generated": false,
+    "hap": "not_run"
+  },
+  "additional_needed_capabilities": [
+    "TableLayout/TableRow structure and explicit cosmetic-attribute handling",
+    "Activity implements View.OnClickListener with setOnClickListener(this)",
+    "Private zero-argument helper method calls",
+    "Double.parseDouble, IEEE754 arithmetic and Java double-to-string semantics",
+    "try/catch(Exception) with visible error output"
+  ],
+  "signature_verification": "Original APK v1 JAR signature verified with Android apksigner; Android Debug certificate, not a developer identity attestation",
+  "source_oracle_boundary": "Study read upstream source and fresh APK decompilation; converter invoked separately with APK only. Not a blind test."
+}

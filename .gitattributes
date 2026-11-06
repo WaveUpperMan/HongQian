@@ -5,3 +5,6 @@
 *.ets text eol=lf
 *.yml text eol=lf
 .gitignore text eol=lf
+# Preserve frozen evidence bytes, including their original CRLF line endings.
+fixtures/external/power_calculator_01/ui-oracle.json -text !eol whitespace=trailing-space,space-before-tab,cr-at-eol
+fixtures/external/power_calculator_01/UPSTREAM-LICENSE.txt -text !eol whitespace=trailing-space,space-before-tab,cr-at-eol
