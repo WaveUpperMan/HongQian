@@ -4,7 +4,9 @@ This interpreter checks our IR contract. It is not Android or HarmonyOS device
 execution and must never be reported as cross-platform behavioral equivalence.
 """
 from copy import deepcopy
+import math
 import re
+from .floating import double_string, parse_digit_double, double_divide
 
 
 class Unsupported(ValueError):
@@ -25,6 +27,8 @@ def int32(n):
 def java_string(value):
     if type(value) is bool:
         return "true" if value else "false"
+    if type(value) is float:
+        return double_string(value)
     return str(value)
 
 
@@ -70,6 +74,8 @@ def widgets(ir):
             raise Unsupported("Unsupported widget")
         if not isinstance(node.get("text", ""), str):
             raise Unsupported("Widget text must be a string")
+        if 'input_filter' in node and (node['type'] != 'input' or node['input_filter'] != 'digits'):
+            raise Unsupported("Unsupported input filter")
         result[ident] = node
         children = node.get("children", [])
         if not isinstance(children, list) or (children and node["type"] not in {"column", "row"}):
@@ -90,6 +96,8 @@ def expression_type(expr, states, controls, depth=0):
             return "bool"
         if type(v) is int and -(2**31) <= v < 2**31:
             return "int"
+        if type(v) is float and math.isfinite(v):
+            return "double"
         if isinstance(v, str):
             return "string"
         raise Unsupported("Unsupported literal")
@@ -101,6 +109,13 @@ def expression_type(expr, states, controls, depth=0):
         if expr.get("id") not in controls or controls[expr["id"]]["type"] != "input":
             raise Unsupported("Unknown input")
         return "string"
+    if kind == 'parse_double':
+        value = expr.get('expr')
+        if (not isinstance(value, dict) or value.get('kind') != 'input'
+                or controls.get(value.get('id'), {}).get('input_filter') != 'digits'):
+            raise Unsupported('parse_double requires a proven digits-filtered input')
+        expression_type(value, states, controls, depth + 1)
+        return 'double'
     if kind in {"parse_int", "to_string"}:
         t = expression_type(expr.get("expr"), states, controls, depth + 1)
         if kind == "parse_int" and t != "string":
@@ -108,8 +123,8 @@ def expression_type(expr, states, controls, depth=0):
         return "int" if kind == "parse_int" else "string"
     if kind == "unary":
         t = expression_type(expr.get("operand"), states, controls, depth + 1)
-        if (expr.get("operator"), t) == ("-", "int"):
-            return "int"
+        if expr.get('operator') == '-' and t in {'int', 'double'}:
+            return t
         if (expr.get("operator"), t) == ("!", "bool"):
             return "bool"
         raise Unsupported("Unsupported unary operation")
@@ -121,7 +136,9 @@ def expression_type(expr, states, controls, depth=0):
             return "string"
         if op in {"+", "-", "*", "/", "%"} and left == right == "int":
             return "int"
-        if op in {"<", "<=", ">", ">="} and left == right == "int":
+        if op in {'+', '-', '*', '/', '%'} and left in {'int', 'double'} and right in {'int', 'double'}:
+            return 'double'
+        if op in {"<", "<=", ">", ">="} and left in {'int', 'double'} and right in {'int', 'double'}:
             return "bool"
         if op in {"==", "!="} and left == right and left != "string":
             return "bool"
@@ -168,6 +185,9 @@ def validate_ir(ir):
                     raise Unsupported("if requires bool")
                 operations(operation.get("then"), depth + 1)
                 operations(operation.get("else", []), depth + 1)
+            elif op == 'try':
+                operations(operation.get('body'), depth + 1)
+                operations(operation.get('catch'), depth + 1)
             else:
                 raise Unsupported("Unknown operation: " + str(op))
     operations(ir.get("on_start", []))
@@ -186,7 +206,7 @@ def validate_ir(ir):
 
 
 def run_trace(ir, actions):
-    validate_ir(ir)
+    state_types, control = validate_ir(ir)
     state = {s["name"]: s["initial"] for s in ir["state"]}
     control = widgets(ir)
     text = {k: v.get("text", "") for k, v in control.items() if v["type"] in {"text", "button", "input"}}
@@ -198,14 +218,27 @@ def run_trace(ir, actions):
         if kind == "input": return text[e["id"]]
         if kind == "to_string": return java_string(evaluate(e["expr"]))
         if kind == "parse_int": return parse_int(evaluate(e["expr"]))
+        if kind == 'parse_double': return parse_digit_double(evaluate(e['expr']), BehaviorError)
         if kind == "unary":
             v = evaluate(e["operand"])
-            return int32(-v) if e["operator"] == "-" else not v
+            if e['operator'] == '-':
+                return -v if expression_type(e, state_types, control) == 'double' else int32(-v)
+            return not v
         op = e["operator"]
         a = evaluate(e["left"])
         if op == "&&": return a and evaluate(e["right"])
         if op == "||": return a or evaluate(e["right"])
         b = evaluate(e["right"])
+        if (op in {'+', '-', '*', '/', '%'}
+                and expression_type(e, state_types, control) == 'double'):
+            a, b = float(a), float(b)
+            if op == '+': return a + b
+            if op == '-': return a - b
+            if op == '*': return a * b
+            if op == '/': return double_divide(a, b)
+            if b == 0 or math.isinf(a) or math.isnan(a) or math.isnan(b): return math.nan
+            if math.isinf(b): return a
+            return math.fmod(a, b)
         if op == "+": return java_string(a) + java_string(b) if isinstance(a, str) or isinstance(b, str) else int32(a + b)
         if op == "-": return int32(a - b)
         if op == "*": return int32(a * b)
@@ -218,14 +251,26 @@ def run_trace(ir, actions):
     def execute(ops):
         for o in ops:
             if o["op"] == "assign": state[o["target"]] = evaluate(o["expr"])
-            elif o["op"] == "set_text": text[o["target"]] = evaluate(o["expr"])
+            elif o["op"] == "set_text":
+                value = evaluate(o['expr'])
+                if control[o['target']].get('input_filter') == 'digits':
+                    value = re.sub(r'[^0-9]', '', value)
+                text[o['target']] = value
+            elif o['op'] == 'try':
+                try:
+                    execute(o['body'])
+                except BehaviorError:
+                    execute(o['catch'])
             else: execute(o["then"] if evaluate(o["condition"]) else o.get("else", []))
     execute(ir.get("on_start", []))
     def snapshot(): return {"state": deepcopy(state), "text": deepcopy(text)}
     snapshots = [snapshot()]
     for action in actions:
         if set(action) == {"input", "text"} and action["input"] in control and control[action["input"]]["type"] == "input" and isinstance(action["text"], str):
-            text[action["input"]] = action["text"]
+            value = action['text']
+            if control[action['input']].get('input_filter') == 'digits':
+                value = re.sub(r'[^0-9]', '', value)
+            text[action["input"]] = value
         elif set(action) == {"click"} and action["click"] in control and "on_click" in control[action["click"]]:
             execute(handlers[control[action["click"]]["on_click"]])
         else: raise BehaviorError("Invalid trace action")

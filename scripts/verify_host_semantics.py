@@ -5,6 +5,7 @@ executed in Node/V8 after removing type/decorator syntax. This exercises actual
 emitted arithmetic/event code, but neither side is a real mobile device runtime.
 """
 from pathlib import Path
+import argparse
 import base64
 import json
 import re
@@ -69,8 +70,10 @@ def run(command, cwd=ROOT):
 def b64(text): return base64.b64encode(text.encode()).decode()
 
 
-def verify():
-    work = ROOT / "artifacts/host-comparison"
+def verify(output=None):
+    work = Path(output).resolve() if output else ROOT / "artifacts/host-comparison"
+    if work.exists():
+        raise FileExistsError('Choose a fresh --out directory to preserve prior comparisons')
     source = work / "java-stubs"
     classes = work / "stub-classes"
     classes.mkdir(parents=True, exist_ok=True)
@@ -131,4 +134,7 @@ def verify():
     return summary
 
 
-if __name__ == "__main__": verify()
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--out', help='Fresh evidence directory; default artifacts/host-comparison')
+    verify(parser.parse_args().out)

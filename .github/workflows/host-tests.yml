@@ -37,7 +37,11 @@ jobs:
         run: python scripts/run_recorded.py --out ci-logs/fixtures -- python scripts/build_android_fixtures.py
       - name: Decode counter for frontend guard tests
         run: python scripts/run_recorded.py --out ci-logs/decode -- java -Xmx1024m -cp tools/jadx/lib/jadx-1.5.6-all.jar jadx.cli.JadxCLI --no-debug-info --threads-count 2 -d artifacts/decoded-counter artifacts/apks/counter.apk
+      - name: Build anonymous listener APK regression fixture
+        run: python scripts/run_recorded.py --out ci-logs/listener-build -- python scripts/build_listener_fixture.py --out artifacts/listener-ci
       - name: Run host tests
+        env:
+          HONGQIAN_LISTENER_APK: artifacts/listener-ci/listener-counter.apk
         run: python scripts/run_recorded.py --out ci-logs/pytest -- python -m pytest -q
       - name: Compare original JVM and generated Node logic (host only)
         run: python scripts/run_recorded.py --out ci-logs/semantics -- python scripts/verify_host_semantics.py

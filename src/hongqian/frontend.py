@@ -8,6 +8,7 @@ from copy import copy
 from tempfile import TemporaryDirectory
 import hashlib
 import json
+import math
 import re
 import shutil
 import subprocess
@@ -44,6 +45,11 @@ class Translator:
         self.allow_startup_locals = False
         self.in_listener = False
         self.dynamic_handlers = {}
+        self.methods = {}
+        self.used_methods = set()
+        self.helper_stack = []
+        self.synthetic_accessors = {}
+        self.implements_click_listener = False
         self.layout_seen = False
         self.ids = {}
         public = resources / "res/values/public.xml"
@@ -152,10 +158,11 @@ class Translator:
         if not path.exists(): raise Unsupported("Missing default XML layout")
         all_ids = set()
         def visit(e, position="root"):
-            types = {"LinearLayout": "column", "TextView": "text", "EditText": "input", "Button": "button"}
+            types = {"LinearLayout": "column", "TableLayout": "column", "TableRow": "row",
+                     "TextView": "text", "EditText": "input", "Button": "button"}
             if e.tag not in types: raise Unsupported("Unsupported layout widget: " + e.tag)
             t = types[e.tag]
-            if t == "column" and e.get(ANDROID + "orientation", "horizontal") == "horizontal": t = "row"
+            if e.tag == "LinearLayout" and e.get(ANDROID + "orientation", "horizontal") == "horizontal": t = "row"
             ident = e.get(ANDROID + "id", "").rsplit("/", 1)[-1] or position
             if not IDENTIFIER.fullmatch(ident) or ident in all_ids: raise Unsupported("Invalid/duplicate resource ID")
             all_ids.add(ident)
@@ -167,10 +174,25 @@ class Translator:
             elif text.startswith("@"): raise Unsupported("Unsupported text resource")
             result = {"type": t, "id": ident, "text": text}
             allowed = {"id", "orientation", "layout_width", "layout_height", "text", "onClick"}
+            cosmetic = {"padding", "paddingTop", "paddingBottom", "paddingLeft", "paddingRight",
+                        "layout_weight", "textColor", "textSize", "baselineAligned"}
             for key in e.attrib:
                 short = key.removeprefix(ANDROID)
-                if short not in allowed:
+                if short == "inputType":
+                    if t != "input" or e.attrib[key] not in {"number", "0x00000002", "2"}:
+                        raise Unsupported("Only plain unsigned decimal-digit inputType=number is supported")
+                    if not re.fullmatch(r"[0-9]*", text):
+                        raise Unsupported("Numeric input initial text must contain ASCII digits only")
+                    result["input_filter"] = "digits"
+                elif short == "stretchColumns":
+                    if e.tag != "TableLayout" or not re.fullmatch(r"\*|[0-9]+(?:,[0-9]+)*", e.attrib[key]):
+                        raise Unsupported("Unsupported TableLayout stretchColumns")
+                elif short == "layout_span":
+                    if e.attrib[key] != "1": raise Unsupported("Table cell spans require grid layout support")
+                elif short not in allowed | cosmetic:
                     raise Unsupported("Unsupported layout attribute: " + short)
+            if e.tag == "TableLayout" and any(child.tag != "TableRow" for child in e):
+                raise Unsupported("Only TableLayout rows without spanning are supported")
             if ANDROID + "onClick" in e.attrib:
                 if t != "button": raise Unsupported("Only Button XML click events are supported")
                 result["on_click"] = e.attrib[ANDROID + "onClick"]
@@ -179,6 +201,12 @@ class Translator:
             elif len(e): raise Unsupported("Leaf widget has children")
             return result
         self.ir["ui"] = visit(ET.parse(path).getroot())
+
+    def java_lang_name(self, simple):
+        """Reject explicit type shadowing instead of assuming familiar simple names."""
+        explicit = {i.path for i in self.imports if not i.static and not i.wildcard
+                    and i.path.rsplit(".", 1)[-1] == simple}
+        return not explicit or explicit == {"java.lang." + simple}
 
     def activity_this(self, qualifier):
         if qualifier:
@@ -225,10 +253,14 @@ class Translator:
             if value.startswith('"'): value = json.loads(value)
             elif value in {"true", "false"}: value = value == "true"
             else:
-                if value.lower().endswith(("l", "f", "d")) or "." in value: raise Unsupported("Only int32 literals supported")
-                value = int(value.replace("_", ""), 0) if value.startswith(("0x", "0X", "0b", "0B")) else int(value)
+                if value.lower().endswith(("l", "f")): raise Unsupported("long/float literals are unsupported")
+                if "." in value or "e" in value.lower() and not value.lower().startswith("0x") or value.lower().endswith("d"):
+                    value = float(value.rstrip("dD").replace("_", ""))
+                    if not math.isfinite(value): raise Unsupported("Nonfinite floating literals are unsupported")
+                else:
+                    value = int(value.replace("_", ""), 0) if value.startswith(("0x", "0X", "0b", "0B")) else int(value)
                 # Java permits -2147483648 only with its unary minus.
-                if value == 2**31 and getattr(n, "prefix_operators", []) == ["-"]:
+                if type(value) is int and value == 2**31 and getattr(n, "prefix_operators", []) == ["-"]:
                     return {"kind": "literal", "value": -(2**31)}
             result = {"kind": "literal", "value": value}
         elif isinstance(n, J.BinaryOperation):
@@ -237,6 +269,13 @@ class Translator:
             result = {"kind": "to_string", "expr": self.expr(n.arguments[0])}
         elif isinstance(n, J.MethodInvocation) and n.qualifier == "Integer" and n.member == "parseInt" and len(n.arguments) == 1 and not n.selectors:
             result = {"kind": "parse_int", "expr": self.expr(n.arguments[0])}
+        elif (isinstance(n, J.MethodInvocation) and n.qualifier in {"Double", "java.lang.Double"}
+              and self.plain_call(n, "parseDouble", 1) and self.java_lang_name("Double")):
+            source = self.expr(n.arguments[0])
+            if (source.get("kind") != "input"
+                    or widgets(self.ir)[source["id"]].get("input_filter") != "digits"):
+                raise Unsupported("Double.parseDouble requires a direct inputType=number digit input")
+            result = {"kind": "parse_double", "expr": source}
         else:
             name, calls = self.chain(n)
             if not calls and name in self.states:
@@ -272,6 +311,12 @@ class Translator:
         control = widgets(self.ir)[ident]
         if control["type"] != "button" or "on_click" in control:
             raise Unsupported("Listener requires an unbound Button; replacement/XML conflicts are unsupported")
+        if (isinstance(creator, J.This) and self.activity_this(creator.qualifier)
+                and not creator.selectors and not creator.prefix_operators and not creator.postfix_operators):
+            if not self.implements_click_listener:
+                raise Unsupported("Activity listener registration requires the supported OnClickListener interface")
+            control["on_click"] = "onClick"
+            return
         if (not isinstance(creator, J.ClassCreator) or creator.qualifier or creator.arguments
                 or creator.constructor_type_arguments or creator.prefix_operators or creator.postfix_operators
                 or creator.selectors or not self.is_listener_type(creator.type)
@@ -301,6 +346,87 @@ class Translator:
         self.dynamic_handlers[name] = method
         control["on_click"] = name
 
+    @staticmethod
+    def plain_member(node, name, qualifier=""):
+        return (isinstance(node, J.MemberReference) and node.member == name
+                and node.qualifier in ({None, ""} if not qualifier else {qualifier})
+                and not node.selectors and not node.prefix_operators and not node.postfix_operators)
+
+    @staticmethod
+    def scalar_int(reference):
+        return isinstance(reference, J.BasicType) and reference.name == "int" and not reference.dimensions
+
+    def recognize_update_bridge(self, method):
+        """Prove a complete scalar update bridge body, never trust a synthetic name."""
+        if (method.modifiers != {"static"} or method.type_parameters or method.throws
+                or method.annotations or not self.scalar_int(method.return_type)
+                or len(method.parameters) != 2 or not method.body or len(method.body) != 3):
+            return None
+        owner, amount = method.parameters
+        if (owner.varargs or amount.varargs or owner.annotations or amount.annotations
+                or owner.modifiers or amount.modifiers or not self.scalar_int(amount.type)
+                or self.type_name(owner.type) not in {self.activity_name, self.activity_qualified}
+                or owner.name == amount.name):
+            return None
+        local, assignment, returned = method.body
+        if (not isinstance(local, J.LocalVariableDeclaration) or not self.scalar_int(local.type)
+                or local.modifiers or local.annotations or len(local.declarators) != 1
+                or not isinstance(assignment, J.StatementExpression)
+                or not isinstance(assignment.expression, J.Assignment)
+                or not isinstance(returned, J.ReturnStatement)):
+            return None
+        temporary = local.declarators[0]
+        value, write = temporary.initializer, assignment.expression
+        if (temporary.dimensions or temporary.name in {owner.name, amount.name}
+                or not isinstance(value, J.BinaryOperation) or value.operator not in {"+", "-", "*", "/", "%"}
+                or not isinstance(value.operandl, J.MemberReference)):
+            return None
+        field = value.operandl.member
+        if (self.states.get(field) != "int" or not self.plain_member(value.operandl, field, owner.name)
+                or not self.plain_member(value.operandr, amount.name) or write.type != "="
+                or not self.plain_member(write.expressionl, field, owner.name)
+                or not self.plain_member(write.value, temporary.name)
+                or not self.plain_member(returned.expression, temporary.name)):
+            return None
+        return field, value.operator
+
+    def direct_activity_call(self, node):
+        if isinstance(node, J.MethodInvocation) and node.qualifier in {None, "", "this"}:
+            if self.in_listener and node.qualifier == "this": return None
+            return node
+        if (isinstance(node, J.This) and self.activity_this(node.qualifier)
+                and not node.prefix_operators and not node.postfix_operators
+                and len(node.selectors or []) == 1 and isinstance(node.selectors[0], J.MethodInvocation)):
+            call = node.selectors[0]
+            if call.qualifier in {None, ""}: return call
+        return None
+
+    def expand_helper(self, call):
+        method = self.methods[call.member]
+        if (not self.plain_call(call, call.member, 0) or method.modifiers != {"private"}
+                or method.return_type is not None or method.parameters or method.type_parameters
+                or method.throws or method.body is None):
+            raise Unsupported("Only private zero-argument void helpers can be expanded")
+        if call.member in self.helper_stack or len(self.helper_stack) >= 10:
+            raise Unsupported("Recursive or deep helper calls are unsupported")
+        self.used_methods.add(call.member)
+        self.helper_stack.append(call.member)
+        listener, locals_allowed = self.in_listener, self.allow_startup_locals
+        self.in_listener, self.allow_startup_locals = False, False
+        try:
+            return self.statements(method.body)
+        finally:
+            self.in_listener, self.allow_startup_locals = listener, locals_allowed
+            self.helper_stack.pop()
+
+    def reject_variable_use(self, statements, name):
+        for statement in statements or []:
+            for _, node in statement:
+                qualifier = getattr(node, "qualifier", None)
+                if ((isinstance(node, J.MemberReference) and node.member == name and not qualifier)
+                        or qualifier == name or (isinstance(qualifier, str) and qualifier.startswith(name + "."))):
+                    raise Unsupported("Unsupported callback/catch variable use: " + name)
+
     def statements(self, statements, startup=False, top_level=True):
         operations = []
         for statement in statements or []:
@@ -319,6 +445,21 @@ class Translator:
                         raise Unsupported("Invalid or shadowing widget local")
                     self.local_bindings[name] = self.bind_widget(declaration.initializer, declared)
                 continue
+            if isinstance(statement, J.TryStatement):
+                if (startup or statement.resources or statement.finally_block is not None
+                        or len(statement.catches or []) != 1):
+                    raise Unsupported("Only one Exception catch without finally/resources is supported")
+                caught = statement.catches[0]
+                parameter = caught.parameter
+                if (parameter.types not in (["Exception"], ["java.lang.Exception"])
+                        or not self.java_lang_name("Exception") or parameter.modifiers or parameter.annotations
+                        or parameter.name in self.states or parameter.name in self.field_types
+                        or parameter.name in self.local_bindings):
+                    raise Unsupported("Only an unused, unshadowed java.lang.Exception catch is supported")
+                self.reject_variable_use(caught.block, parameter.name)
+                operations.append({"op": "try", "body": self.statements(statement.block),
+                                   "catch": self.statements(caught.block)})
+                continue
             if isinstance(statement, J.IfStatement):
                 def body(s): return s.statements if isinstance(s, J.BlockStatement) else [s]
                 operations.append({"op": "if", "condition": self.expr(statement.condition),
@@ -329,6 +470,23 @@ class Translator:
                 raise Unsupported("Early returns are unsupported")
             if not isinstance(statement, J.StatementExpression): raise Unsupported("Unsupported Java statement: " + type(statement).__name__)
             n = statement.expression
+            if (not startup and isinstance(n, J.MethodInvocation) and n.member in self.synthetic_accessors
+                    and n.qualifier in {self.activity_name, self.activity_qualified}
+                    and self.plain_call(n, n.member, 2)):
+                owner = n.arguments[0]
+                if (not isinstance(owner, J.This) or not self.activity_this(owner.qualifier)
+                        or owner.selectors or owner.prefix_operators or owner.postfix_operators):
+                    raise Unsupported("Update bridge must receive the unchanged current Activity")
+                field, operator = self.synthetic_accessors[n.member]
+                operations.append({"op": "assign", "target": field, "expr": {
+                    "kind": "binary", "operator": operator, "left": {"kind": "state", "name": field},
+                    "right": self.expr(n.arguments[1])}})
+                self.used_methods.add(n.member)
+                continue
+            call = self.direct_activity_call(n)
+            if not startup and call is not None and call.member in self.methods:
+                operations.extend(self.expand_helper(call))
+                continue
             if startup and isinstance(n, J.SuperMethodInvocation) and n.member == "onCreate" and len(n.arguments) == 1 and isinstance(n.arguments[0], J.MemberReference) and n.arguments[0].member == self.startup_parameter and not n.arguments[0].qualifier and not n.arguments[0].selectors:
                 continue
             if startup and isinstance(n, J.MethodInvocation) and n.member == "setContentView" and n.qualifier in {None, "", "this"} and len(n.arguments) == 1:
@@ -376,7 +534,10 @@ class Translator:
         self.activity_name = cls.name
         self.activity_qualified = self.ir["source"]["package_name"] + "." + cls.name
         if not cls.extends or not self.resolves_type(cls.extends, "android.app.Activity"): raise Unsupported("Only direct android.app.Activity is supported")
-        if cls.implements: raise Unsupported("Interface callbacks are unsupported")
+        if cls.implements:
+            if len(cls.implements) != 1 or not self.is_listener_type(cls.implements[0]):
+                raise Unsupported("Only the bounded View.OnClickListener interface is supported")
+            self.implements_click_listener = True
         if any(not isinstance(item, (J.FieldDeclaration, J.MethodDeclaration)) for item in cls.body):
             raise Unsupported("Initializers, constructors and nested classes require analysis")
         for field in cls.fields:
@@ -405,6 +566,11 @@ class Translator:
         methods = {m.name: m for m in cls.methods}
         self.application_methods = set(methods)
         if len(methods) != len(cls.methods): raise Unsupported("Overloaded callbacks unsupported")
+        self.methods = methods
+        for method in cls.methods:
+            bridge = self.recognize_update_bridge(method)
+            if bridge is not None:
+                self.synthetic_accessors[method.name] = bridge
         if "onCreate" not in methods: raise Unsupported("No onCreate")
         startup = methods.pop("onCreate")
         if (startup.return_type is not None or len(startup.parameters) != 1
@@ -424,16 +590,19 @@ class Translator:
             for child in node.get("children", []): out |= callbacks(child)
             return out
         required = callbacks(self.ir["ui"]) - self.dynamic_handlers.keys()
-        if set(methods) != required: raise Unsupported("Unknown/unreferenced application methods or missing handlers")
+        if not required <= methods.keys(): raise Unsupported("Missing click handler method")
         for name in sorted(required):
             method = methods[name]
             if (method.return_type is not None or len(method.parameters) != 1
                     or method.parameters[0].varargs
                     or not self.resolves_type(method.parameters[0].type, "android.view.View")
-                    or method.modifiers != {"public"}):
+                    or method.modifiers != {"public"} or method.type_parameters or method.throws
+                    or method.body is None):
                 raise Unsupported("XML click handler must be public void method(View)")
             if method.parameters[0].name in self.states or method.parameters[0].name in self.bindings:
                 raise Unsupported("Parameter shadowing requires symbol resolution")
+            if self.implements_click_listener and name == "onClick":
+                self.reject_variable_use(method.body, method.parameters[0].name)
             self.ir["handlers"].append({"name": name, "operations": self.statements(method.body)})
         self.in_listener = True
         self.allow_startup_locals = True
@@ -441,6 +610,8 @@ class Translator:
             self.ir["handlers"].append({"name": name, "operations": self.statements(method.body)})
         self.in_listener = False
         self.allow_startup_locals = False
+        if set(methods) != required | self.used_methods:
+            raise Unsupported("Unknown/unreferenced application methods or missing handlers")
 
     def check_startup_super(self, statements):
         flattened = []
