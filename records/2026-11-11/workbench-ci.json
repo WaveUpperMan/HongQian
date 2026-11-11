@@ -1,0 +1,15 @@
+{
+  "run_id": 42997764535,
+  "head_sha": "97470e0f9e2224941bf5d65315d6046df09969d9",
+  "conclusion": "success",
+  "url": "https://github.com/WaveUpperMan/HongQian/actions/runs/42997764535",
+  "artifact_id": 13844108914,
+  "artifact_sha256": "06dc4aca85a6537dfa0d0a93634055aa2dd893c039767d26b615dbe4547ea3a3",
+  "pytest_summary": "294 passed in 22.63s",
+  "host_comparison": {
+    "scope": "HOST_ONLY: neither Android nor HarmonyOS device execution",
+    "trace_cases": 7,
+    "passed": true,
+    "real_device_comparison": false
+  }
+}
