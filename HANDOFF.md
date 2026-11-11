@@ -12,6 +12,7 @@
 
 ## 最新实际结果
 
+- 11月11日完成本地图形操作台。双击根目录的“启动鸿迁操作台.cmd”即可导入 APK。Power Calculator 从浏览器生成工程、构建、安装和启动均已实测。本轮取得真实启动窗口和截图。后台 Service 自建样例在转换时阻塞，Fossify Calculator 在预检时因 JNI 阻塞。本地全套 294 项通过。记录见 [操作台证据索引](records/2026-11-11/workbench-evidence-index.json)及[工作日志](records/2026-11-11/work-log.md)。
 - 首个真实外部案例：MIT许可的Power Calculator历史原始Calculator0.1.apk。
   已完成APK→原生HAP→鸿蒙模拟器：44组/264个界面状态通过，独立主机参考264快照通过。
   包的Manifest versionName实际为1.0；具体来源、哈希和可复现命令见下方案例目录。
@@ -67,6 +68,5 @@ https://github.com/WaveUpperMan/HongQian 为私有仓库，main跟踪origin/main
 凭据仅在Git Credential Manager；不写入日志、代码或聊天。GitHub连接器无私有访问时，
 使用既有本机Git授权；不重新索要密码/token。协作流程见CONTRIBUTING.md。
 
-首个真实APK受限主要功能案例已完成。下一阶段可做拖入APK、展示阻塞原因、构建/运行
-状态的图形操作台，再逐步研究本地存储、多页面和状态恢复；当前尚无图形操作台。
+首个真实 APK 案例和图形操作台均已完成。下一阶段建议先研究单页面应用的本地存储：选取带已知预期的 APK，先固定重启前后的读写结果，再扩展转换器和行为验收。多页面与状态恢复仍待研究。
 继续时优先核对本次证据和Git，不重复样本筛选、安装SDK或旧80步验证。

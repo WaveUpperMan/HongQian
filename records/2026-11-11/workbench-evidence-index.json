@@ -1,0 +1,312 @@
+{
+  "date": "2026-11-11",
+  "scope": "Local APK workbench; separate SHA-bound compilation, installation and visible-window checks",
+  "runs": {
+    "power_calculator": {
+      "id": "ed929f53e4b8428ea289090facd1f88c",
+      "apk": "Calculator0.1.apk",
+      "apk_sha256": "b3314fd00af283b7a136fe4f3331e0dc895c2f54ef2b1f9c4f74740fa66d302f",
+      "stages": {
+        "inspect": "passed",
+        "convert": "passed",
+        "build": "passed",
+        "install": "passed",
+        "launch": "passed"
+      },
+      "diagnostics": [
+        {
+          "severity": "warning",
+          "code": "COSMETIC_LAYOUT_ONLY",
+          "message": "Basic component structure is generated; pixel layout, theme, keyboard and accessibility fidelity are not verified."
+        }
+      ],
+      "record": {
+        "path": "D:\\HarmonyTools\\workbench\\runs\\ed929f53e4b8428ea289090facd1f88c\\run.json",
+        "sha256": "dc2d4d979f5d361b05780a4459809bb5aba6d5b4e792d9e85a7301a9a91fd084",
+        "bytes": 2573
+      },
+      "archive_folder": "runs/power_calculator",
+      "events": {
+        "path": "D:\\HarmonyTools\\workbench\\runs\\ed929f53e4b8428ea289090facd1f88c\\events.jsonl",
+        "sha256": "288256e2fe55d1eccdb43302447a406ca0a76d85fcd606c8fafff842377b8aeb",
+        "bytes": 2942
+      },
+      "launch": {
+        "target": "127.0.0.1:10001",
+        "bundle": "org.hongqian.migrated.pb3314fd00af2",
+        "source_apk_sha256": "b3314fd00af283b7a136fe4f3331e0dc895c2f54ef2b1f9c4f74740fa66d302f",
+        "hap_sha256": "7654e9470d52f37a0fa7ff94eb6af9349c9349ab64f733743882e09b0af0e5e1",
+        "layout": "D:\\HarmonyTools\\workbench\\runs\\ed929f53e4b8428ea289090facd1f88c\\launch-1c2fdd496e52\\bb76bdcf88b7-0005-launch.json",
+        "layout_sha256": "bc432a80d5d93cb5db58b017ad0e1d7ee5606354bbc8bdef802a74088b5d33d8",
+        "screenshot": {
+          "path": "D:\\HarmonyTools\\workbench\\runs\\ed929f53e4b8428ea289090facd1f88c\\launch-1c2fdd496e52\\bb76bdcf88b7-0007-launch.png",
+          "width": 1320,
+          "height": 2232,
+          "sha256": "de5cd092a782a122f6cddd991c4e537ae61bc4ab494d2f6efa06e4e1eafdcecb"
+        },
+        "verified_at": "2026-11-11T09:37:26.324976+00:00",
+        "scope": "emulator_window_visible",
+        "behavior": "not_run",
+        "physical_device": "not_run",
+        "signing": "not_run"
+      },
+      "project_sha256": "deb0beecb8ea8d6cfb85adbb8e60588f5c304bb5752bd5c05b0511d80c037f9d",
+      "build_record": {
+        "path": "D:\\HarmonyTools\\workbench\\runs\\ed929f53e4b8428ea289090facd1f88c\\build-ab505cececd0\\harmony\\build-evidence\\20261111T093712Z-8937f6cc\\build-result.json",
+        "sha256": "6aaa4f1bc37a01129ef48c424e6920aa465733fc890c2eac97cb8d3be170986f",
+        "bytes": 6727
+      },
+      "toolchain": {
+        "ide": "D:\\HarmonyTools\\DevEco Studio",
+        "sdk": "D:\\HarmonyTools\\DevEco Studio\\sdk",
+        "deveco": {
+          "name": "DevEco Studio",
+          "version": "26.0.0.865",
+          "buildNumber": "261.23567.138.36.2600865"
+        },
+        "sdk_package": {
+          "apiVersion": "26",
+          "displayName": "HarmonyOS 26.0.0",
+          "path": "HarmonyOS-26.0.0",
+          "platformVersion": "26.0.0",
+          "releaseType": "Release",
+          "version": "26.0.0.105",
+          "stage": "Release"
+        },
+        "hvigor": {
+          "name": "@ohos/hvigor",
+          "version": "6.26.9"
+        },
+        "hvigor_ohos_plugin": {
+          "name": "@ohos/hvigor-ohos-plugin",
+          "version": "6.26.9"
+        }
+      },
+      "converter": {
+        "path": "D:\\HarmonyTools\\workbench\\runs\\ed929f53e4b8428ea289090facd1f88c\\analyze-e8f63a2a6582\\converter.json",
+        "sha256": "93af2e207c8c2945652483f5e28e7d28a32ffe4d211154d4b0ac3d19b2b61b74",
+        "bytes": 1329
+      }
+    },
+    "service_fixture": {
+      "id": "d4e0d8601def449283a648425c20859e",
+      "apk": "unsupported_service.apk",
+      "apk_sha256": "3f2de9903c786efbbae2425bb603f3f2e1e700ea60aeddeb9c80d5b78be8ac09",
+      "stages": {
+        "inspect": "passed",
+        "convert": "blocked",
+        "build": "pending",
+        "install": "pending",
+        "launch": "pending"
+      },
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "UNSUPPORTED_OR_INVALID",
+          "message": "Unsupported manifest components: Service org.hongqian.fixture.unsupported_service.BackgroundService"
+        }
+      ],
+      "record": {
+        "path": "D:\\HarmonyTools\\workbench\\runs\\d4e0d8601def449283a648425c20859e\\run.json",
+        "sha256": "ef950528a605b0b6e75d3882b562345974216e0a14176f238fbc9784bcda1689",
+        "bytes": 1628
+      },
+      "archive_folder": "runs/service_fixture",
+      "events": {
+        "path": "D:\\HarmonyTools\\workbench\\runs\\d4e0d8601def449283a648425c20859e\\events.jsonl",
+        "sha256": "8e96e5d602f5558441437eeba60b4135c9e438fd793a6253d5ce15ec161deb10",
+        "bytes": 1191
+      }
+    },
+    "fossify": {
+      "id": "4305ea7ff13f427a974a3e504df605bc",
+      "apk": "fossify-calculator-1.4.0.apk",
+      "apk_sha256": "7c5443c22d6d62c67dfe80df33ea9161ff0fa440f92590bcb45d7008b57613ed",
+      "stages": {
+        "inspect": "blocked",
+        "convert": "pending",
+        "build": "pending",
+        "install": "pending",
+        "launch": "pending"
+      },
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "JNI_NATIVE_LIBS",
+          "message": "The APK contains Android native libraries; automatic native migration is unsupported.",
+          "action": "Port/rebuild native code for HarmonyOS ABIs and review JNI, Android runtime and libc dependencies.",
+          "paths": [
+            "lib/arm64-v8a/libandroidx.graphics.path.so",
+            "lib/armeabi-v7a/libandroidx.graphics.path.so",
+            "lib/x86/libandroidx.graphics.path.so",
+            "lib/x86_64/libandroidx.graphics.path.so"
+          ]
+        }
+      ],
+      "record": {
+        "path": "D:\\HarmonyTools\\workbench\\runs\\4305ea7ff13f427a974a3e504df605bc\\run.json",
+        "sha256": "afe170ce93a14f7562c51dc6c17ccc599f2e35037eb63b654ca8a49ca9cb6402",
+        "bytes": 1533
+      },
+      "archive_folder": "runs/fossify",
+      "events": {
+        "path": "D:\\HarmonyTools\\workbench\\runs\\4305ea7ff13f427a974a3e504df605bc\\events.jsonl",
+        "sha256": "11056ae82762e1f79de6c81c6efc90db47cadc3184ae215ac81e975a042ffe11",
+        "bytes": 745
+      }
+    },
+    "first_power": {
+      "id": "d6e69d0b97014f79ab0a9204020570da",
+      "apk": "Calculator0.1.apk",
+      "apk_sha256": "b3314fd00af283b7a136fe4f3331e0dc895c2f54ef2b1f9c4f74740fa66d302f",
+      "stages": {
+        "inspect": "passed",
+        "convert": "passed",
+        "build": "passed",
+        "install": "passed",
+        "launch": "passed"
+      },
+      "diagnostics": [
+        {
+          "severity": "warning",
+          "code": "COSMETIC_LAYOUT_ONLY",
+          "message": "Basic component structure is generated; pixel layout, theme, keyboard and accessibility fidelity are not verified."
+        }
+      ],
+      "record": {
+        "path": "D:\\HarmonyTools\\workbench\\d6e69d0b97014f79ab0a9204020570da\\run.json",
+        "sha256": "a3971134336092ac1e3441289c9a325c33a16113ceb631052261e3181e138f5f",
+        "bytes": 2573
+      },
+      "archive_folder": "runs/first_power",
+      "events": {
+        "path": "D:\\HarmonyTools\\workbench\\d6e69d0b97014f79ab0a9204020570da\\events.jsonl",
+        "sha256": "7451a6284e08dd146383d04e5d2bb8bcfe1f07f37e82d2ff84e1dac9b23d6f28",
+        "bytes": 2942
+      },
+      "launch": {
+        "target": "127.0.0.1:10001",
+        "bundle": "org.hongqian.migrated.pb3314fd00af2",
+        "source_apk_sha256": "b3314fd00af283b7a136fe4f3331e0dc895c2f54ef2b1f9c4f74740fa66d302f",
+        "hap_sha256": "5a4a466da3e9e2344dbab416a5f457ced20ca5c3c7cfe373a04e72609c670398",
+        "layout": "D:\\HarmonyTools\\workbench\\d6e69d0b97014f79ab0a9204020570da\\launch-805cb9523a44\\c2ae3acf96dd-0005-launch.json",
+        "layout_sha256": "3b95a23ad3170a69e4a0db5eb181b9a1fdc3511bb78ec3372dcca966f358b2f8",
+        "screenshot": {
+          "path": "D:\\HarmonyTools\\workbench\\d6e69d0b97014f79ab0a9204020570da\\launch-805cb9523a44\\c2ae3acf96dd-0007-launch.png",
+          "width": 1320,
+          "height": 2232,
+          "sha256": "698bd70593476fdd8f72f5319c4cd604f7d587d8dd74d8b0a25c493feee1816c"
+        },
+        "verified_at": "2026-11-11T09:33:57.802736+00:00",
+        "scope": "emulator_window_visible",
+        "behavior": "not_run",
+        "physical_device": "not_run",
+        "signing": "not_run"
+      },
+      "project_sha256": "9c64c412073ccc187e83c5d3d02622d7300e319e37cc734333b1bc688da29ab5",
+      "build_record": {
+        "path": "D:\\HarmonyTools\\workbench\\d6e69d0b97014f79ab0a9204020570da\\build-95d396584a8d\\harmony\\build-evidence\\20261111T093340Z-f729d8bd\\build-result.json",
+        "sha256": "a05dfe5d4adabaec0a5966b8f22f0fbf072c5dd12663d58152bc87941739f6d8",
+        "bytes": 6679
+      },
+      "toolchain": {
+        "ide": "D:\\HarmonyTools\\DevEco Studio",
+        "sdk": "D:\\HarmonyTools\\DevEco Studio\\sdk",
+        "deveco": {
+          "name": "DevEco Studio",
+          "version": "26.0.0.865",
+          "buildNumber": "261.23567.138.36.2600865"
+        },
+        "sdk_package": {
+          "apiVersion": "26",
+          "displayName": "HarmonyOS 26.0.0",
+          "path": "HarmonyOS-26.0.0",
+          "platformVersion": "26.0.0",
+          "releaseType": "Release",
+          "version": "26.0.0.105",
+          "stage": "Release"
+        },
+        "hvigor": {
+          "name": "@ohos/hvigor",
+          "version": "6.26.9"
+        },
+        "hvigor_ohos_plugin": {
+          "name": "@ohos/hvigor-ohos-plugin",
+          "version": "6.26.9"
+        }
+      },
+      "converter": {
+        "path": "D:\\HarmonyTools\\workbench\\d6e69d0b97014f79ab0a9204020570da\\analyze-8c2a82d86478\\converter.json",
+        "sha256": "ffaeba8dfce5375c400de25abc609a051ceb017138ef0d521ca6cf322abcf731",
+        "bytes": 1329
+      }
+    },
+    "first_service": {
+      "id": "f7d40860862f45cca1fc06b3e1c69a8f",
+      "apk": "unsupported_service.apk",
+      "apk_sha256": "3f2de9903c786efbbae2425bb603f3f2e1e700ea60aeddeb9c80d5b78be8ac09",
+      "stages": {
+        "inspect": "passed",
+        "convert": "blocked",
+        "build": "pending",
+        "install": "pending",
+        "launch": "pending"
+      },
+      "diagnostics": [
+        {
+          "severity": "error",
+          "code": "UNSUPPORTED_OR_INVALID",
+          "message": "Service/receiver/provider/alias requires runtime migration"
+        }
+      ],
+      "record": {
+        "path": "D:\\HarmonyTools\\workbench\\f7d40860862f45cca1fc06b3e1c69a8f\\run.json",
+        "sha256": "da05ae9f3a11c9d9c7e5e3d0257fe505a98678f7e10774fc120f473a61e5ec4a",
+        "bytes": 1587
+      },
+      "archive_folder": "runs/first_service",
+      "events": {
+        "path": "D:\\HarmonyTools\\workbench\\f7d40860862f45cca1fc06b3e1c69a8f\\events.jsonl",
+        "sha256": "da85a1bd0d0d8de4d423443353caf24d2a4d3b24686dc98c0bc8e1c199cad0e2",
+        "bytes": 1191
+      }
+    }
+  },
+  "browser_evidence": {
+    "path": "D:\\2026年操作系统设计赛-华东区域赛-鸿蒙操作系统专项赛道\\HongQian\\artifacts\\workbench-20261111\\browser-v2\\verification.json",
+    "sha256": "57ae6849e18ce6e363e7183620b9f9ffce2dac6bf4f69fa02671c12035af3de1",
+    "bytes": 1957
+  },
+  "browser_screenshots": [
+    {
+      "path": "D:\\2026年操作系统设计赛-华东区域赛-鸿蒙操作系统专项赛道\\HongQian\\artifacts\\workbench-20261111\\browser-v2\\01-import.png",
+      "sha256": "11fb556894c7c2ba008fa0cc4a86b65e5f3e57b54287799695852ad1e53919ee",
+      "bytes": 50961
+    },
+    {
+      "path": "D:\\2026年操作系统设计赛-华东区域赛-鸿蒙操作系统专项赛道\\HongQian\\artifacts\\workbench-20261111\\browser-v2\\02-launched.png",
+      "sha256": "d3766b95eda780aab742225f58683b13e8252e0af9e5800b563e427dbc26acd0",
+      "bytes": 76680
+    },
+    {
+      "path": "D:\\2026年操作系统设计赛-华东区域赛-鸿蒙操作系统专项赛道\\HongQian\\artifacts\\workbench-20261111\\browser-v2\\03-blocked.png",
+      "sha256": "a08ecf79b6c515c5a7c01f74f17173f772c2643df2ca469ba031ca582253c23b",
+      "bytes": 72362
+    },
+    {
+      "path": "D:\\2026年操作系统设计赛-华东区域赛-鸿蒙操作系统专项赛道\\HongQian\\artifacts\\workbench-20261111\\browser-v2\\04-mobile.png",
+      "sha256": "17d94be2c790c43a80c23ec6b092ef07c7adba45dd8b80a9a00062d836fa03fb",
+      "bytes": 45979
+    }
+  ],
+  "pytest": "294 passed in 14.45s",
+  "pytest_command": {
+    "path": "D:\\2026年操作系统设计赛-华东区域赛-鸿蒙操作系统专项赛道\\HongQian\\artifacts\\workbench-20261111\\full-tests-v1\\execution.json",
+    "sha256": "4166e2c0e8527423d4ffddd608fe4153a97bc7f8a7299df31027e57cef8ddaac",
+    "bytes": 1149
+  },
+  "physical_device": "not_run",
+  "signing": "not_run",
+  "behavior": "not_run",
+  "previous_behavior_evidence": "records/2026-11-06/evidence-index.json"
+}
