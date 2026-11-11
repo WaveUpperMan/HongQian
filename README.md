@@ -6,6 +6,16 @@
 输入是 APK，转换器不读取原始 Android 工程，也不根据包名选择人工重写模板。
 当前仅支持一个很小的传统 View / Java 逻辑子集；不具备通用安卓兼容能力。
 
+## 在本机打开迁移操作台
+
+在已配置的 Windows 工作区双击 [启动鸿迁操作台.cmd](启动鸿迁操作台.cmd)，浏览器会打开本机页面。也可以运行 `.venv/Scripts/python.exe scripts/workbench.py`。队员首次配置可参阅[工具链说明](docs/toolchain.md)。
+
+1. 把单个 APK 拖进页面或点“选择 APK”。预检检查 ZIP、DEX、JNI，随后转换器分析界面和业务逻辑。遇到阻塞时打开诊断和报告即可定位原因。
+2. 生成成功后可下载完整鸿蒙工程，也可点“构建 HAP”。构建使用本次生成的工程压缩包，并核对输入和输出的 SHA-256。
+3. 启动已配置的本地模拟器，连接 HDC 后点“在模拟器启动”。安装和启动分别记录，确认目标应用窗口可见后才显示截图。行为用例另由案例验证器执行。
+
+默认地址为 `http://127.0.0.1:8766/`，当前机器的历史记录保存在 `D:/HarmonyTools/workbench/runs`。同一份 APK 每次导入都有独立目录，刷新页面或重开操作台可继续查看。修改监听端口、记录目录或模拟器目标可用 `--port`、`--runs`、`--target`。若提示设备未连接，可运行 `& 'D:/HarmonyTools/DevEco Studio/sdk/default/openharmony/toolchains/hdc.exe' tconn 127.0.0.1:10001` 后重试。
+
 ## 目前实际完成的部分
 
 - 构建真实 APK：二进制 AndroidManifest/XML 资源、DEX、测试签名。

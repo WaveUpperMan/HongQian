@@ -1,0 +1,248 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+const stages = {
+  inspect: "APK 预检",
+  convert: "生成工程",
+  build: "构建 HAP",
+  install: "模拟器安装",
+  launch: "应用启动",
+};
+const states = {
+  pending: "未执行",
+  queued: "排队中",
+  running: "执行中",
+  passed: "已完成",
+  blocked: "已阻塞",
+  failed: "失败",
+  interrupted: "已中断",
+};
+const labels = {
+  inspection: "APK 预检报告",
+  conversion: "工程生成报告",
+  ir: "迁移 IR",
+  project: "下载鸿蒙工程",
+  hap: "下载 HAP",
+  build: "构建报告",
+  launch: "启动记录",
+  layout: "启动布局",
+  record: "任务记录",
+  events: "阶段时间线",
+  hdc: "设备命令",
+  command: "命令与退出码",
+  stdout: "标准输出",
+  stderr: "错误输出",
+};
+let generation = 0,
+  busyUpload = false,
+  historyKey = "",
+  detailKey = "";
+function el(tag, text, css) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (css) node.className = css;
+  return node;
+}
+function error(text = "") {
+  $("error").textContent = text;
+  $("error").hidden = !text;
+}
+async function api(path, options = {}) {
+  const response = await fetch(path, { cache: "no-store", ...options });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "无法读取工作区。");
+  return data;
+}
+const selected = () => location.hash.slice(1);
+const fileURL = (id, key) => "/api/runs/" + id + "/files/" + key;
+function drawHistory(items) {
+  const key = JSON.stringify([selected(), items]);
+  if (key === historyKey) return;
+  historyKey = key;
+  $("history").replaceChildren();
+  if (!items.length) $("history").append(el("p", "还没有迁移记录", "empty"));
+  for (const item of items) {
+    const btn = el("button", undefined, "history-item");
+    btn.type = "button";
+    btn.dataset.runId = item.id;
+    const time = new Date(item.created).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+    btn.title = item.name + " · " + new Date(item.created).toLocaleString("zh-CN");
+    btn.setAttribute("aria-current", String(item.id === selected()));
+    btn.append(el("strong", item.name), el("small", time + " · " + stages[item.stage] + " · " + states[item.status]));
+    btn.onclick = () => {
+      location.hash = item.id;
+    };
+    $("history").append(btn);
+  }
+}
+function draw(run) {
+  const key = JSON.stringify(run);
+  if (key === detailKey) return;
+  detailKey = key;
+  $("name").textContent = run.name;
+  $("meta").textContent =
+    new Date(run.created).toLocaleString("zh-CN") +
+    "　·　" +
+    (run.size / 1024).toLocaleString("zh-CN", { maximumFractionDigits: 1 }) +
+    " KiB";
+  const state = run.stages[run.stage];
+  $("badge").textContent = stages[run.stage] + " · " + states[state];
+  $("badge").dataset.tone = ["failed", "blocked", "interrupted"].includes(state)
+    ? "bad"
+    : state === "passed"
+      ? "good"
+      : "neutral";
+  $("steps").replaceChildren();
+  for (const [stage, title] of Object.entries(stages)) {
+    const node = el("li", undefined, "step");
+    node.dataset.status = run.stages[stage];
+    node.append(el("b", title), el("small", states[run.stages[stage]]));
+    $("steps").append(node);
+  }
+  $("notice").replaceChildren();
+  if (run.error) $("notice").append(el("div", run.error, "message"));
+  for (const d of run.diagnostics) {
+    const msg = el("div", undefined, "message");
+    const friendly = {
+      COSMETIC_LAYOUT_ONLY: "布局提示",
+      JNI_NATIVE_LIBS: "含 Android 原生库",
+      MULTIDEX: "包含多个 DEX",
+      UNSUPPORTED_OR_INVALID: "当前转换范围暂不支持此用法",
+    };
+    const detail = {
+      COSMETIC_LAYOUT_ONLY: "已生成基本控件。像素布局、主题、输入法和无障碍效果仍待核验。",
+      JNI_NATIVE_LIBS: "包内的 Android 原生库需要单独移植和编译。",
+      MULTIDEX: "当前只支持一个 DEX 文件。"
+    };
+    const componentPrefix = "Unsupported manifest components: ";
+    let message = detail[d.code] || d.message;
+    if (d.message.startsWith(componentPrefix)) {
+      message = "清单声明了尚未支持的组件 " + d.message.slice(componentPrefix.length) + "。";
+    }
+    msg.append(el("strong", friendly[d.code] || d.code), el("span", message));
+    $("notice").append(msg);
+  }
+  $("package").textContent = run.package || "尚未识别";
+  $("hash").textContent = run.sha256;
+  $("directory").textContent = run.directory;
+  const files = $("files");
+  files.replaceChildren();
+  const details = el("details");
+  details.append(el("summary", "查看命令与执行日志"));
+  for (const k of run.files) {
+    if (k === "screenshot") continue;
+    const parts = k.split("_");
+    const expanded = parts.length === 2;
+    const link = el("a", expanded ? stages[parts[0]] + " · " + labels[parts[1]] : labels[k] || k, "file");
+    link.href = fileURL(run.id, k);
+    link.download = "";
+    (expanded ? details : files).append(link);
+  }
+  if (details.childElementCount > 1) files.append(details);
+  const act = run.actions[0];
+  const button = $("action");
+  button.hidden = !act;
+  button.disabled = false;
+  if (act) {
+    button.textContent = {
+      build: "构建 HAP",
+      launch: run.stages.launch === "passed" ? "再次启动" : "在模拟器启动",
+      analyze: "重新分析",
+    }[act];
+    button.onclick = async () => {
+      button.disabled = true;
+      error();
+      try {
+        await api("/api/runs/" + run.id + "/" + act, {
+          method: "POST",
+          headers: { "X-HongQian-Action": "local" },
+        });
+        await refresh();
+      } catch (e) {
+        error(e.message);
+      } finally {
+        button.disabled = false;
+      }
+    };
+  }
+  $("preview").hidden = !run.files.includes("screenshot");
+  if (!$("preview").hidden) {
+    const url = fileURL(run.id, "screenshot") + "?attempt=" + encodeURIComponent(run.attempt);
+    $("image-link").href = url;
+    $("screen").src = url;
+  }
+}
+async function refresh() {
+  const seq = ++generation,
+    id = selected();
+  try {
+    const [history, run] = await Promise.all([
+      api("/api/runs"),
+      id ? api("/api/runs/" + encodeURIComponent(id)) : null,
+    ]);
+    if (seq !== generation || id !== selected()) return;
+    drawHistory(history);
+    $("import").hidden = !!run;
+    $("detail").hidden = !run;
+    if (run) draw(run);
+    else detailKey = "";
+  } catch (e) {
+    if (seq === generation) error(e.message);
+  }
+}
+async function upload(file) {
+  if (!file || busyUpload) return;
+  error();
+  if (!/\.apk$/i.test(file.name) || !file.size || file.size > 100 * 1024 * 1024) {
+    error("请选择单个有效大小的 .apk 文件（最大 100 MiB）。");
+    return;
+  }
+  busyUpload = true;
+  $("picker").disabled = true;
+  $("upload").textContent = "正在读取 " + file.name + "…";
+  try {
+    const data = await api("/api/runs", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "X-HongQian-Action": "local",
+        "X-APK-Name": encodeURIComponent(file.name),
+      },
+      body: file,
+    });
+    location.hash = data.id;
+  } catch (e) {
+    error(e.message);
+  } finally {
+    busyUpload = false;
+    $("picker").value = "";
+    $("picker").disabled = false;
+    $("upload").textContent = "";
+  }
+}
+$("new").onclick = () => {
+  if (selected()) location.hash = "";
+  else $("picker").click();
+};
+$("picker").onchange = (e) => upload(e.target.files[0]);
+for (const event of ["dragenter", "dragover"])
+  $("drop").addEventListener(event, (e) => {
+    e.preventDefault();
+    $("drop").classList.add("over");
+  });
+$("drop").ondragleave = () => $("drop").classList.remove("over");
+$("drop").ondrop = (e) => {
+  e.preventDefault();
+  $("drop").classList.remove("over");
+  if (e.dataTransfer.files.length === 1) upload(e.dataTransfer.files[0]);
+  else error("请一次拖入一个 APK。");
+};
+window.addEventListener("dragover", (e) => e.preventDefault());
+window.addEventListener("drop", (e) => e.preventDefault());
+window.onhashchange = () => {
+  error();
+  refresh();
+};
+refresh();
+setInterval(() => {
+  if (!document.hidden) refresh();
+}, 1300);

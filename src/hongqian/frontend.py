@@ -684,8 +684,11 @@ def analyze_decoded(decoded, sha="test-only"):
             if manifest.findall(tag): raise Unsupported("Permissions outside initial subset")
         app = manifest.find("application")
         if app is None: raise Unsupported("No application")
-        if any(app.find(tag) is not None for tag in ["service", "receiver", "provider", "activity-alias"]):
-            raise Unsupported("Service/receiver/provider/alias requires runtime migration")
+        components = [f"{tag.capitalize()} {node.get(ANDROID + 'name', '')}".strip()
+                      for tag in ("service", "receiver", "provider", "activity-alias")
+                      for node in app.findall(tag)]
+        if components:
+            raise Unsupported("Unsupported manifest components: " + ", ".join(components))
         if app.get(ANDROID + "name"): raise Unsupported("Custom Application lifecycle unsupported")
         activities = app.findall("activity")
         if len(activities) != 1: raise Unsupported("Exactly one Activity supported")
