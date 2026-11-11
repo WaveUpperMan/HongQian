@@ -14,3 +14,5 @@
 本日通过 GitHub API 再次确认仓库为私有，写权限账号为所有者 WaveUpperMan 和合作者 KLUOSHEN。查询回执位于 `artifacts/closeout-20261111/github-current`。验证代码对应的 [Windows CI](https://github.com/WaveUpperMan/HongQian/actions/runs/42175526955) 通过 284 项测试和 7 组主机对照。
 
 本地证据包包含跟踪源码、两份原生工程和 HAP、冻结预期、主机与模拟器记录、失败日志和复核脚本。外部原始 APK 通过固定上游提交和 SHA-256 定位。包生成后单独提交[校验回执](../2026-11-06/package-receipt.json)，以便队员核对所用源码提交。
+
+证据包对应源码提交 `e474a546c7ce43e8288ae07d6dfa25cd08a1533b`，共 51,087,629 字节。打包器逐项复读了 4,209 个文件并校验 SHA-256。压缩包 SHA-256 为 `1ca24749d9a777f0729bced680362ec2777d867b0196b212a4b9f989cedf6ad2`。
