@@ -13,6 +13,7 @@
 ## 最新实际结果
 
 - 11月11日完成本地图形操作台。双击根目录的“启动鸿迁操作台.cmd”即可导入 APK。Power Calculator 从浏览器生成工程、构建、安装和启动均已实测。本轮取得真实启动窗口和截图。后台 Service 自建样例在转换时阻塞，Fossify Calculator 在预检时因 JNI 阻塞。本地全套 294 项通过。记录见 [操作台证据索引](records/2026-11-11/workbench-evidence-index.json)及[工作日志](records/2026-11-11/work-log.md)。
+- 操作台功能提交 `97470e0` 的远程 Windows 检查通过 294 项测试和 7 组主机对照。新源码证据包 `output/deliverables/HongQian-20261111-workbench.zip` 校验 394 个文件。见 [CI 回执](records/2026-11-11/workbench-ci.json)和[压缩包回执](records/2026-11-11/workbench-package-receipt.json)。
 - 首个真实外部案例：MIT许可的Power Calculator历史原始Calculator0.1.apk。
   已完成APK→原生HAP→鸿蒙模拟器：44组/264个界面状态通过，独立主机参考264快照通过。
   包的Manifest versionName实际为1.0；具体来源、哈希和可复现命令见下方案例目录。
