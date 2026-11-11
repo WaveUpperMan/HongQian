@@ -1,0 +1,106 @@
+{
+  "date": "2026-11-06",
+  "audited_on": "2026-11-11",
+  "code_commit": "ad701eb0b015608a6fcb181313622aef8490a548",
+  "converter_implementation_commit": "71d9014b5b6ff14fca106616e89ca0ee39557781",
+  "external_case": {
+    "summary_path": "D:\\HarmonyTools\\evaluation\\20261106\\power-emulator-v1\\summary.json",
+    "summary_sha256": "8d7f12854dfc1d815c8882cb21dd032d1197ae982232a083146541e6702fdee5",
+    "source_apk_sha256": "b3314fd00af283b7a136fe4f3331e0dc895c2f54ef2b1f9c4f74740fa66d302f",
+    "hap_sha256": "4722dbc01af09d2392d3ba3753a5f4a48129693bead44c8d7151069ea14fba50",
+    "oracle_sha256": "6339a1dadcd5cb6493b22bb3ce6fffe9d9babdd976cd31e79be3140b0ab24e03",
+    "traces": 44,
+    "host_snapshots": 264,
+    "emulator_snapshots": 264,
+    "png_hashes_rechecked": 264,
+    "actual_layouts_rechecked": 264,
+    "device_commands": 2472,
+    "conversion_report_verified_path": "D:\\HarmonyTools\\evaluation\\20261106\\power-emulator-v1\\conversion-execution\\stdout.log",
+    "conversion_report_note": "Original conversion report recovered byte-for-byte from recorded stdout; original summary path became the later build report",
+    "device": {
+      "guest_fullname": "OpenHarmony-7.0.0.105",
+      "api_version": "26",
+      "model": "emulator",
+      "boot_completed": "true",
+      "manufacturer": "HUAWEI",
+      "release_type": "Release"
+    },
+    "passed": true
+  },
+  "self_authored_listener_case": {
+    "summary_path": "D:\\HarmonyTools\\evaluation\\20261106\\listener-emulator-v1\\summary.json",
+    "summary_sha256": "8ac8f86aaa600eed271ee6c6079b5272704bdec1fc0d022db1f7395602cfc681",
+    "source_apk_sha256": "1a2e45fa05d6d77e2d3529711f64338cdf98fb1793dc0a2adf3d8a57bfab242a",
+    "hap_sha256": "84079f32e0561d6244d474732d609fa2a4d5f41fa0efc22616fca39cc79eb3d2",
+    "oracle_sha256": "d567399fb58fb0bdc0e6e09575745ca15b8dddd3e8af8fc7beb991aa4b70081a",
+    "traces": 1,
+    "host_snapshots": 7,
+    "emulator_snapshots": 7,
+    "png_hashes_rechecked": 7,
+    "actual_layouts_rechecked": 7,
+    "device_commands": 67,
+    "conversion_report_verified_path": "D:\\HarmonyTools\\evaluation\\20261106\\listener-emulator-v1\\conversion-report-snapshot.json",
+    "conversion_report_note": "Immutable conversion-stage snapshot verified",
+    "device": {
+      "guest_fullname": "OpenHarmony-7.0.0.105",
+      "api_version": "26",
+      "model": "emulator",
+      "boot_completed": "true",
+      "manufacturer": "HUAWEI",
+      "release_type": "Release"
+    },
+    "passed": true
+  },
+  "audit": {
+    "path": "artifacts/real-apk-20261106/milestone-audit-v1/audit.json",
+    "sha256": "61267e4972d584a000f396f62f7ff19faed2f8e9820dfa72336b20d40eab03cc"
+  },
+  "upstream": {
+    "path": "fixtures/external/power_calculator_01/case.json",
+    "sha256": "a9dabc5db248a35f00db7e6ebcd21e90d968f77f4b850b694fcaa794cb44bc1f"
+  },
+  "frozen_ui_oracle": {
+    "path": "fixtures/external/power_calculator_01/ui-oracle.json",
+    "sha256": "6339a1dadcd5cb6493b22bb3ce6fffe9d9babdd976cd31e79be3140b0ab24e03"
+  },
+  "local_tests": {
+    "passed": 284,
+    "raw_log": {
+      "path": "artifacts/real-apk-20261106/all-tests-v2/stdout.log",
+      "sha256": "ca1b22ec7ff4a6ac4338d44e021c37b881673ec93de1704c04e7cc8ba0337bb1"
+    }
+  },
+  "github_ci": {
+    "id": 42175526955,
+    "commit": "ad701eb0b015608a6fcb181313622aef8490a548",
+    "url": "https://github.com/WaveUpperMan/HongQian/actions/runs/42175526955",
+    "summary": {
+      "path": "artifacts/real-apk-20261106/ci-final-v1/summary.json",
+      "sha256": "fc8bc4bd5d1707209d5c95cf9b4569fe00192361d547e68860ab6118c96242e2"
+    }
+  },
+  "legacy_host_comparison": {
+    "path": "artifacts/real-apk-20261106/legacy-host-comparison-v1/summary.json",
+    "sha256": "64669cc534ad1cfcf4a61041e25de0cc20356df2ff5185b7c661cfcc3f0ae0b2"
+  },
+  "reference_reproduction": {
+    "path": "artifacts/real-apk-20261106/reference-reproduction-v1/stdout.log",
+    "sha256": "0237f87864ce88c2f4841b35916645306ae22b8859737882be48cec28e80332f"
+  },
+  "reference_scope": "APK_JADX_SOURCE_RECOMPILED_JVM_WITH_NARROW_ANDROID_STUBS",
+  "not_run": [
+    "developer_signing",
+    "physical_harmony_device",
+    "android_device",
+    "cross_device_equivalence"
+  ],
+  "package": "output/deliverables/HongQian-20261106-evidence.zip",
+  "package_receipt": "records/2026-11-06/package-receipt.json",
+  "historical_failures_preserved": [
+    "artifacts/real-apk-20261105/candidate-study-1",
+    "artifacts/listener-apk-20261105/first-result-freeze.json",
+    "artifacts/real-apk-20261105/double-reference-first",
+    "artifacts/real-apk-20261106/focused-host-v1",
+    "artifacts/real-apk-20261106/focused-host-v2"
+  ]
+}

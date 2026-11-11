@@ -19,9 +19,12 @@
 - 两份独立AI封存APK首次均阻塞；修复通用内联控件接收者后，80个主机/80个模拟器状态检查通过。
 - `inspect`提供DEX、JNI/ABI和ZIP结构体检；工作日志、源码版本及证据包均可复查。
 
-2026-11-02 续接新增受限匿名 `View.OnClickListener` 与启动阶段局部控件绑定，
-本地全套202项测试通过。新增37项是解码Java/IR主机测试，尚未验证真实动态监听器
-APK→HAP编译及模拟器运行；外部真实应用迁移成功案例仍为0。
+2026-11-06 已完成首个真实外部开源APK的受限主要功能案例：
+**Power Calculator 原始APK → 原生HAP → 鸿蒙模拟器，44组/264个界面状态通过。**
+独立预期来自APK反编译Java的JVM重编译，不是Android设备对照。
+另有真实DEX匿名监听器自建回归7步通过；本地和远程CI均284项测试通过。
+来源、失败与验收边界见[本轮验证](docs/verification-20261106.md)，
+复现入口见[真实案例](fixtures/external/power_calculator_01/README.md)。
 
 协作入口：[贡献指南](CONTRIBUTING.md)、[交接](HANDOFF.md)、[工作留痕](records/README.md)。
 团队私有仓库：[WaveUpperMan/HongQian](https://github.com/WaveUpperMan/HongQian)，仅所有者与受邀成员可访问；
@@ -31,7 +34,7 @@ APK→HAP编译及模拟器运行；外部真实应用迁移成功案例仍为0�
 不随Git仓库分发。GitHub Actions仅运行Windows主机测试，不代表鸿蒙编译或设备验收。
 
 **已打通当前支持子集的 APK → 原生 HAP → 鸿蒙模拟器交互链路。**
-测试对象为3类自建样例和1个变体，不是外部应用盲测。开发者签名、物理真机和
+对象包括自建/独立AI语料及上述固定历史外部APK，均不称为人工盲测。开发者签名、物理真机和
 安卓/鸿蒙双端设备对照尚未验收。只执行convert时后续阶段仍为`not_run`；
 build验证编译，模拟器脚本另存运行证据，record-emulator再核验并登记对应HAP的结果。
 

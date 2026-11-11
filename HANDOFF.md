@@ -1,90 +1,72 @@
 # 新聊天交接入口
 
-更新于2026-11-02。用于在同一本地项目中恢复工作；先读本文件，再核对Git和证据，
-不要求新聊天凭空拥有旧对话的完整记忆。开发目标和留痕要求继续沿用。
+更新于2026-11-11。11月6日完成模拟器运行，11月11日复核并归档。先读本文件与AGENTS.md，再核对Git、日志和证据；沿用已安装环境。
 
-## 用户与方向
+## 项目与用户约束
 
-- 用户参加父目录比赛文件中的鸿蒙操作系统专项，赛道允许按技术方案自由发挥，
-  没有另行分配的正式具体赛题。团队3人，编程基础弱，希望AI持续协助。
-- 项目为“鸿迁 HongQian”：APK输入的受限Android→原生鸿蒙迁移与行为验证工具。
-  不读取原始Android工程作为转换输入，不按包名手写模板，不承诺任意APK通用等价迁移。
-- 用户明确要求一切留痕，方便队员查看和比赛提交。失败/修复分批保存，不能覆盖旧失败，
-  必须记录命令、退出码、版本、哈希、源码与预期隔离、AI贡献及Git提交。
-- 账号已由用户完成华为开发者实名认证；没有专门鸿蒙设备。SDK、模拟器和首次输入法
-  设置已处理，不能把环境搭建当成尚未开始。账号密码和私钥不进入代码或聊天。
+鸿迁 HongQian 是APK输入的受限 Android → 原生鸿蒙迁移与行为验证工具，团队3人。
+比赛为父目录原始PDF中的鸿蒙操作系统专项，未另行分配具体题目。
+用户要求持续推进、全部留痕，不从零重搭环境；失败/修复分批保留、源码与预期隔离，
+记录命令/退出码/版本/哈希/AI贡献/Git提交，不能把自建或主机证据冒充真实迁移。
+转换器只读取APK及新解码文件，不读取上游工程或按包名套模板；未知业务必须阻塞。
 
-## 已做出的东西
+## 最新实际结果
 
-可用的是Python命令行迁移引擎，尚无图形操作台。支持小型单Activity传统Java/View子集：
-XML行/列、文字/按钮/输入框、XML点击、状态字段、条件和int32运算、字符串及输入输出。
-已支持绑定字段或内联类型转换findViewById的控件接收者，恢复逻辑后生成ArkTS/ArkUI工程，
-由真实HarmonyOS SDK构建HAP，在模拟器实际执行交互。
+- 首个真实外部案例：MIT许可的Power Calculator历史原始Calculator0.1.apk。
+  已完成APK→原生HAP→鸿蒙模拟器：44组/264个界面状态通过，独立主机参考264快照通过。
+  包的Manifest versionName实际为1.0；具体来源、哈希和可复现命令见下方案例目录。
+- 预期是APK的JADX Java在JDK21中重编译并使用窄Android API替身；不是Android设备，
+  也不是找到原始JVM类。验收限ASCII数字/空字符串的指定场景，不宣称完整双端等价。
+- 真实DEX匿名监听器自建回归：7个HAP模拟器状态通过；单列，不算第二个外部应用。
+- 本地全套284项通过；远程CI 42175526955实际284项和7组JVM/Node主机对照通过。
+- 代码提交71d9014；不可变转换报告修复ad701eb。后续文档/回执提交以现场Git为准。
+- 新增表格行列、Activity点击接口、受限私有helper、结构证明的私有字段更新桥、
+  数字输入double与单一Exception catch。详细限制以支持矩阵/IR契约为准。
+- 开发者签名、物理真机、Android设备和双端设备等价、生命周期/性能仍未验收。
+- 历史结果仍保留：4个自建样例17步；两份独立AI封存APK首轮0/2，修复后80主机/80模拟器步。
+  Fossify Calculator 1.4.0因4种ABI原生库阻塞，无HAP。未知JNI/多DEX/业务仍应阻塞。
 
-- 代码里程碑提交：e961a3eb3ba3dede43c0056b1b30eeb956e8ec36；最新Git状态以现场核对为准。
-- 原3类自建样例+1变体：4份HAP、17个模拟器状态检查通过。
-- 独立AI作者封存的2个新应用：冻结基线首轮0/2，揭示后修复通用解析缺口；
-  原始JVM类80快照、转换后IR80快照、鸿蒙模拟器80界面状态均通过。
-- 本地自动化测试165项通过，原七组JVM/Node主机对照通过。
-- 源码重建2份新APK及80个主机快照通过，重建属于已知语料回归，不是新的盲测。
-- 真实外部Fossify Calculator 1.4.0含4种ABI原生库，明确阻塞、无HAP。
-  当前没有真实外部应用迁移成功案例，也没有队员人工盲测通过结论。
-- JNI、多DEX、未知业务语句/类型、未实现生命周期/权限约束等应阻塞。
-  开发者签名、物理真机、安卓/鸿蒙双端设备等价仍未完成。
+## 阅读与证据入口
 
-## 先读这些文件
-
-1. AGENTS.md、README.md。
-2. docs/support-matrix.md、docs/ir-contract.md：支持边界与IR契约。
-3. docs/verification-20261102.md、records/2026-11-02/work-log.md、records/2026-11-02/evidence-index.json。
-   本次续接见records/2026-11-02/real-apk-work-log.md、handoff-audit.json和github-publish.md。
+1. AGENTS.md、README.md、docs/support-matrix.md、docs/ir-contract.md。
+2. docs/verification-20261106.md、records/2026-11-06/work-log.md及evidence-index.json。归档复核见records/2026-11-11/work-log.md。
+3. fixtures/external/power_calculator_01/README.md：冻结来源、预期和重建参考。
 4. docs/toolchain.md、docs/ai-use-log.md；正式提交前重读父目录两份原始比赛PDF。
 
-里程碑证据包：output/deliverables/HongQian-20261102-evidence.zip，约8.1MB，
-1260个文件已逐一重读校验。摘要见同名.zip.receipt.json；包对应e961a3e的代码与证据，
-后续交接文档修改另有Git提交，不改写该旧包。原始材料在artifacts/evidence-20261102，
-截图入口为该目录index.md；完整逐字AI交互以原聊天为原始记录。
+本轮原始设备证据：D:/HarmonyTools/evaluation/20261106/power-emulator-v1和listener-emulator-v1。
+命令/首次失败：artifacts/real-apk-20261105、real-apk-20261106、listener-apk-20261105。
+新本地源码/证据包：output/deliverables/HongQian-20261106-evidence.zip，
+回执records/2026-11-06/package-receipt.json。旧20261102证据包保持原样。
+完整逐字AI交互以原聊天为原始记录。本地包未作比赛上传，大文件不在GitHub仓库。
 
-## 本机环境与命令
+## 现有环境
 
-项目目录：D:/2026年操作系统设计赛-华东区域赛-鸿蒙操作系统专项赛道/HongQian。
-使用项目.venv/Scripts/python.exe，系统python可能是商店占位符。
-DevEco Studio安装在D:/HarmonyTools/DevEco Studio，SDK包26.0.0.105（API26）。
-模拟器HongQian_API26，镜像包7.0.0.107，Guest报告OpenHarmony-7.0.0.105，二者原样记录。
-镜像/实例分别在D:/HarmonyTools/Emulator/images、instances；HDC目标127.0.0.1:10001。
-10000曾被百度网盘占用，保留该服务。虚拟化已启用并重启验证，当前运行状态要现场查询。
-构建缓存和副本放D盘；Hvigor拒绝中文工程路径，build命令自动复制到新英文目录。
+项目：D:/2026年操作系统设计赛-华东区域赛-鸿蒙操作系统专项赛道/HongQian。
+Python使用.venv/Scripts/python.exe（3.13.1）；JDK21/JADX1.5.6已安装。
+DevEco：D:/HarmonyTools/DevEco Studio；SDK API26/26.0.0.105。
+模拟器HongQian_API26；镜像7.0.0.107，Guest报告OpenHarmony-7.0.0.105。
+镜像/实例在D:/HarmonyTools/Emulator/images、instances。HDC目标127.0.0.1:10001；
+若list targets为空，先检查实例并tconn，不要重装。10000被百度网盘使用，不停该服务。
+虚拟化、用户实名认证、SDK许可和首次输入法设置已完成；不要重复注册或自动接受新弹窗。
+构建自动复制到D盘新英文路径，避开Hvigor中文路径限制；工具和缓存继续放D盘。
 
 ```powershell
-.\.venv\Scripts\python.exe -m hongqian --help
-.\.venv\Scripts\python.exe -m hongqian doctor
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe scripts\verify_host_semantics.py
+.venv/Scripts/python.exe -m hongqian doctor
+$env:HONGQIAN_LISTENER_APK='artifacts/listener-apk-20261105/build-first/listener-counter.apk'
+.venv/Scripts/python.exe -m pytest -q
+.venv/Scripts/python.exe scripts/verify_host_semantics.py --out artifacts/new-host-run
 ```
 
-分析/转换/构建：inspect、analyze、convert、build；详细参数看CLI帮助。
-原四样例模拟器验证：scripts/verify_harmony_emulator.py。
-独立语料重建/完整验证：scripts/build_challenge_apks.py、validate_sealed_challenges.py；
-示例在fixtures/independent-20261102/README.md。
-打包留痕：scripts/package_evidence.py；始终使用新的输出目录。
+真实案例使用scripts/verify_apk_case.py（见案例README）。它分别记录转换、主机、构建和
+模拟器；不走旧四样例专用record-emulator。输出目录必须新建，不覆盖失败或伪造阶段状态。
 
-## 下一阶段
+## GitHub与下一阶段
 
-用户询问下一步后，本聊天建议先完成一个真实开源APK的主要功能迁移：
-选择轻量、开源、单页面应用，扩展常见动态点击事件等通用能力；
-随后做拖入APK、展示迁移问题、一键构建与运行结果的图形操作台；再扩展本地存储、
-多页面和状态恢复。尚未选定具体真实应用，尚无图形界面。
-续接中已实现onCreate顶层一次性匿名View.OnClickListener与稳定局部控件捕获，
-全套202项本地测试通过；新增37项只验证解码Java/IR，尚无此扩展的真实APK/HAP/模拟器证据。
-用户随后要求优先开源到本人GitHub并方便团队协作；发布状态见上述github-publish.md。
-从这一步衔接，先盘点并选定可审计的真实样本，不重复从零做账户注册、SDK安装或旧样例。
-如果用户在新聊天提出不同目标，以新指令为准。
+https://github.com/WaveUpperMan/HongQian 为私有仓库，main跟踪origin/main。
+2026-11-11现场核验写权限账号为所有者WaveUpperMan和合作者KLUOSHEN。
+凭据仅在Git Credential Manager；不写入日志、代码或聊天。GitHub连接器无私有访问时，
+使用既有本机Git授权；不重新索要密码/token。协作流程见CONTRIBUTING.md。
 
-## GitHub协作入口（2026-11-03）
-
-仓库为https://github.com/WaveUpperMan/HongQian ，本地main跟踪origin/main。
-用户于2026-11-03要求改为私有，已核验private=true；当前已加入的成员只有所有者WaveUpperMan。
-合作者需经所有者邀请后才能访问和按分配权限修改，记录见records/2026-11-03/github-visibility.md。
-首次已推送完整6提交；502e850对应代码的GitHub Windows CI实际202项测试与7组主机对照通过。
-发布回执见records/2026-11-03/github-publish.md，团队流程见CONTRIBUTING.md。
-凭据由系统Git Credential Manager保存，不进入仓库。没有新增真实APK迁移或设备验收结论。
+首个真实APK受限主要功能案例已完成。下一阶段可做拖入APK、展示阻塞原因、构建/运行
+状态的图形操作台，再逐步研究本地存储、多页面和状态恢复；当前尚无图形操作台。
+继续时优先核对本次证据和Git，不重复样本筛选、安装SDK或旧80步验证。
