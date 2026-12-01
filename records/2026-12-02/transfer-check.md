@@ -7,6 +7,7 @@
 - 本地目录为 D:/2026年操作系统设计赛-华东区域赛-鸿蒙操作系统专项赛道/HongQian
 - 私有仓库为 https://github.com/WaveUpperMan/HongQian，默认分支 main
 - 2026-12-02 核对时，本地 HEAD 与 origin/main 同为 decdec63d1be2a934cd3ae43f777be389a00a3ff，工作区无未提交修改。
+- 随后的两次提交只更新交接记录并更正 README 的历史测试数字，未修改程序。最终提交号以此任务的 Git 为准。
 - 最近代码提交 97470e0f9e2224941bf5d65315d6046df09969d9 增加了本地 APK 迁移操作台。其后的提交只记录了经过验证的工作台证据包和 CI 回执。
 - Windows CI 对应 97470e0，执行 294 项测试并通过，另有 7 组主机语义对照通过。对照范围是主机，不是 Android 或鸿蒙设备。详见[CI 回执](../2026-11-11/workbench-ci.json)和[操作台证据索引](../2026-11-11/workbench-evidence-index.json)。
 
