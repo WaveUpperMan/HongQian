@@ -32,14 +32,13 @@
 2026-11-06 已完成首个真实外部开源APK的受限主要功能案例：
 **Power Calculator 原始APK → 原生HAP → 鸿蒙模拟器，44组/264个界面状态通过。**
 独立预期来自APK反编译Java的JVM重编译，不是Android设备对照。
-另有真实DEX匿名监听器自建回归7步通过；本地和远程CI均284项测试通过。
+另有真实 DEX 匿名监听器自建回归 7 步通过。11月6日版本通过284项测试；11月11日操作台版本通过本地及 Windows CI 各294项测试，另有7组主机对照通过。结果见[操作台 CI 回执](records/2026-11-11/workbench-ci.json)。
 来源、失败与验收边界见[本轮验证](docs/verification-20261106.md)，
 复现入口见[真实案例](fixtures/external/power_calculator_01/README.md)。
 
 协作入口：[贡献指南](CONTRIBUTING.md)、[交接](HANDOFF.md)、[工作留痕](records/README.md)。
 团队私有仓库：[WaveUpperMan/HongQian](https://github.com/WaveUpperMan/HongQian)，仅所有者与受邀成员可访问；
-首次[GitHub主机CI](https://github.com/WaveUpperMan/HongQian/actions/runs/41477151213)
-实际通过202项测试和7组JVM/Node对照，见[发布回执](records/2026-11-03/github-publish.md)。
+GitHub Windows CI 最近一次有代码变更的运行是[操作台验证](https://github.com/WaveUpperMan/HongQian/actions/runs/42997764535)；首次[GitHub主机 CI](https://github.com/WaveUpperMan/HongQian/actions/runs/41477151213)和[发布回执](records/2026-11-03/github-publish.md)记录的是较早版本。
 代码采用Apache-2.0；文档许可见[说明](docs/LICENSE.md)。SDK、第三方APK和本地证据大文件
 不随Git仓库分发。GitHub Actions仅运行Windows主机测试，不代表鸿蒙编译或设备验收。
 
