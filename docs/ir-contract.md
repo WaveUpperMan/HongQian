@@ -30,9 +30,8 @@ bindings must remain stable. Listener registration itself adds no state operatio
 string `labels` (length `max - min + 1`), and optional `on_change` pointing to a
 handler declaring `"param"` with `"param_type": "int"`. Picker auxiliary IDs
 (`<id>_dec`, `<id>_inc`, `<id>_picker`) must not collide with layout IDs.
-Input widgets have optional initial `text`. Only column/row have children.
-State types: int, string, bool. Integers follow signed Java int32 semantics;
-pure helper expressions also support signed Java int64 `long` semantics.
+Input widgets have optional initial `text` and optional `hint`. Leaf widgets (`text`, `button`, `input`, `picker`) support optional `enabled` (boolean, default `true`); `text`, `button`, `input` also support optional `initial_focus` (at most one per page), `on_text_changed` (zero-arg handler invoked synchronously on text updates), and `on_focus_change` (handler declaring `"param"` with `"param_type": "bool"` invoked synchronously on focus transitions). Only column/row have children.
+State types: `int`, `string`, `bool`, and `string_set` (unique string set initialized to a list of strings, used for bounded `HashSet<TextView|String>` tracking). Pure helper expressions and functions additionally support signed Java int64 `long` and exact finite `decimal` (`BigDecimal`) semantics.
 Optional top-level IR sections:
 - `storage`: `[{"store": "<name>", "kind": "preferences"}]` (nonempty UTF-8
   store name <= 200 bytes without `/`, `\`, `..`, or NUL).
@@ -56,8 +55,11 @@ Optional top-level IR sections:
   Codegen emits `pages/HqRuntime.ets`, `pages/Index.ets` (entry page), and
   `pages/Page_<id>.ets` (secondary pages) registered in `main_pages.json`.
 
-Operations: assign(state), set_text(widget), set_picker(picker),
-local_decl(name, type, expr), local_assign(name, expr), return(expr, pure functions only),
+Operations: assign(state), set_text(widget), set_enabled(widget, bool_expr),
+request_focus(widget), set_picker(picker),
+set_add(string_set, string_expr), set_remove(string_set, string_expr), set_clear(string_set),
+local_decl(name, type, expr), local_assign(name, expr),
+return(expr, pure functions only), return_void(Activity handlers only),
 pref_commit(store, edits[]), navigate(target, params[]), finish,
 if(condition, then[], else[]), try(body[], catch[]).
 `navigate` models explicit `new Intent(this, TargetActivity.class)` with typed
@@ -76,7 +78,13 @@ name via a deterministic ASCII prefix (`hq_pref_<sha256[:16]>`) to
 `try` models one unused `java.lang.Exception` catch,
 without resources/finally; preceding successful effects remain after an error.
 Expressions: literal(value int/finite-double/string/bool), long_literal(int64),
-state(name), local(name), input(id), picker_value(id), array_get(array, index),
+state(name), local(name), input(id), widget_text(id), picker_value(id), array_get(array, index),
+string_len(expr), string_is_empty(expr), string_eq(left, right),
+set_is_empty(set), set_contains(set, expr), set_contains_all(set, other),
+decimal_format(expr, min_fraction_digits, max_fraction_digits, grouping),
+decimal_parse(expr, grouping), parse_double_general(expr),
+bd_from_double(expr), bd_op(+|-|*|/, left, right, precision 0|16),
+bd_strip_zeros(expr), bd_to_double(expr), try_expr(try, catch),
 call(function, args[]), cast(target_type, expr), ternary(condition, then, else),
 format_fixed(decimals 0..6, expr), pref_get(store, key, value_type, default),
 has_saved_state, saved_state_get(key, value_type, default),
@@ -105,21 +113,27 @@ proof for every Android runtime or every binary64 value. State fields stay int/s
 An input action replaces the widget text; digits controls filter non-ASCII digits.
 Native UI input/IME edit sequences outside the tested domain are not proved equivalent.
 
-TableLayout/TableRow and RelativeLayout normalize to column/row without spanning
-or relative positioning. Sizes, themes, margins, positioning and padding are
-approximate and receive a cosmetic-fidelity warning (`COSMETIC_LAYOUT_ONLY`).
-Alternate resource qualifiers (such as `layout-land` or non-default locale
-`values-*`) receive `DEFAULT_RESOURCE_CONFIG_ONLY`.
+TableLayout/TableRow, RelativeLayout, and GridLayout (grouping children by
+`layout_row`/`layout_column` and skipping cosmetic `Space` nodes) normalize to
+column/row without spanning or relative positioning. Sizes, themes, margins,
+positioning and padding are approximate and receive a cosmetic-fidelity warning
+(`COSMETIC_LAYOUT_ONLY`). Alternate resource qualifiers (such as `layout-land`
+or non-default locale `values-*`) receive `DEFAULT_RESOURCE_CONFIG_ONLY`.
+Empty no-op `onCreateOptionsMenu(Menu)` returning a boolean literal receives
+`EMPTY_OPTIONS_MENU_IGNORED` (non-empty menus with inflation still block).
 Activity `implements View.OnClickListener` binds `this` only during startup;
-the callback parameter must be unused. Private zero-argument void helpers (and
-JADX-promoted public zero-argument void helpers proven to be called from an
-anonymous inner listener of the same Activity, excluding lifecycle overrides)
-are expanded with recursion/depth checks. Constant-only `BuildConfig.java` and
-same-package stateless static helper classes with `static final` scalar/1D-array
-constants and bounded pure methods are accepted only when all helper methods are
-referenced; unreferenced or stateful classes block. A scalar private-field
-compiler bridge is accepted only after proving its whole signature/body and
-discarded-return call; the name or synthetic comment is never evidence of its meaning.
+the callback parameter must be unused. Private zero-argument or single-widget
+void helpers (and JADX-promoted public helpers proven to be called from an
+anonymous/inner listener of the same Activity, excluding lifecycle overrides)
+are expanded with recursion/depth checks. Constant-only `BuildConfig.java`,
+same-package stateless static helper classes (`PureStaticHelper`), and
+immutable value helper classes (`PureValueHelper`: `private final` fields
+initialized 1-to-1 in a single constructor, pure deterministic `BigDecimal`
+methods, optional pure `toString()`) are accepted only when all required helper
+methods are referenced; unreferenced or stateful classes block. A scalar
+private-field compiler bridge is accepted only after proving its whole
+signature/body and discarded-return call; the name or synthetic comment is never
+evidence of its meaning.
 
 No Java float fields, SQLite, arbitrary file I/O, null, reflection, native code,
 network, background services, custom views, multidex or platform permissions are supported.

@@ -109,6 +109,8 @@ class PureStaticHelper:
         if any(not isinstance(item, (J.FieldDeclaration, J.MethodDeclaration)) for item in cls.body):
             raise Unsupported("Helper class contains unsupported members: " + cls.name)
         self.name = cls.name
+        self.is_value_class = False
+        self.optional_methods = set()
         self.imports = tree.imports
         self.constants = {}
         self.arrays = {}
@@ -431,3 +433,317 @@ class PureStaticHelper:
                 raise Unsupported("Unsupported statement expression in helper")
             raise Unsupported("Unsupported statement in helper: " + type(stmt).__name__)
         return ops
+
+
+class PureValueHelper:
+    """Validated same-package immutable value helper class (private final fields, single constructor, pure methods)."""
+
+    def __init__(self, java_text, expected_package, package_name, ids, strings):
+        self.package_name = package_name
+        self.ids = ids
+        self.strings = strings
+        tree = javalang.parse.parse(java_text)
+        pkg = tree.package.name if tree.package else ""
+        if pkg != expected_package:
+            raise Unsupported("Helper class must belong to application package: " + pkg)
+        if len(tree.types) != 1 or not isinstance(tree.types[0], J.ClassDeclaration):
+            raise Unsupported("Helper file must contain one class")
+        cls = tree.types[0]
+        if cls.extends or cls.implements:
+            raise Unsupported("Value helper class must not extend or implement: " + cls.name)
+        if any(not isinstance(item, (J.FieldDeclaration, J.ConstructorDeclaration, J.MethodDeclaration)) for item in cls.body):
+            raise Unsupported("Value helper class contains unsupported members: " + cls.name)
+        if len(cls.constructors) != 1:
+            raise Unsupported("Value helper class requires exactly one constructor: " + cls.name)
+
+        self.name = cls.name
+        self.is_value_class = True
+        self.imports = tree.imports
+        self.constants = {}
+        self.field_types = {}
+        self.ctor_fields = []
+        self.methods = {}
+        self.optional_methods = set()
+        self.used_methods = set()
+        self.translated_methods = {}
+        self.translating_stack = []
+        self.used_locale_format = False
+
+        for field in cls.fields:
+            if "static" in field.modifiers:
+                if "final" not in field.modifiers or field.type.dimensions or any(d.dimensions for d in field.declarators):
+                    raise Unsupported("Value helper static fields must be scalar static final: " + cls.name)
+                for d in field.declarators:
+                    if d.initializer is None:
+                        raise Unsupported("Value helper static final constant requires initializer")
+                    self.constants[d.name] = parse_scalar_literal(d.initializer)
+                continue
+            if not {"private", "final"} <= field.modifiers:
+                raise Unsupported("Value helper instance fields must be private final: " + cls.name)
+            if field.type.dimensions or any(d.dimensions for d in field.declarators):
+                raise Unsupported("Value helper array fields are unsupported: " + cls.name)
+            ft = self._value_type(field.type)
+            for d in field.declarators:
+                if d.initializer is not None:
+                    raise Unsupported("Value helper instance fields must be initialized in constructor: " + d.name)
+                self.field_types[d.name] = ft
+
+        ctor = cls.constructors[0]
+        if ctor.throws or ctor.type_parameters or ctor.body is None or "private" in ctor.modifiers:
+            raise Unsupported("Unsupported value helper constructor: " + cls.name)
+        ctor_params = {}
+        ctor_param_order = []
+        for p in ctor.parameters:
+            if p.varargs or p.annotations or p.name in ctor_params:
+                raise Unsupported("Invalid value helper constructor parameter")
+            pt = self._value_type(p.type)
+            ctor_params[p.name] = pt
+            ctor_param_order.append(p.name)
+        assigned = {}
+        for stmt in ctor.body:
+            if (not isinstance(stmt, J.StatementExpression) or not isinstance(stmt.expression, J.Assignment)
+                    or stmt.expression.type != "="):
+                raise Unsupported("Value helper constructor may only assign private final fields")
+            lhs = stmt.expression.expressionl
+            rhs = stmt.expression.value
+            if isinstance(lhs, J.This) and not lhs.qualifier and len(lhs.selectors or []) == 1 and isinstance(lhs.selectors[0], J.MemberReference):
+                fname = lhs.selectors[0].member
+            elif isinstance(lhs, J.MemberReference) and lhs.qualifier in {None, "", "this"} and not lhs.selectors:
+                fname = lhs.member
+            else:
+                raise Unsupported("Value helper constructor assignment target must be this.<field>")
+            if fname not in self.field_types or fname in assigned:
+                raise Unsupported("Invalid/duplicate field assignment in value helper constructor: " + fname)
+            if (not isinstance(rhs, J.MemberReference) or rhs.qualifier or rhs.selectors
+                    or rhs.prefix_operators or rhs.postfix_operators or rhs.member not in ctor_params):
+                raise Unsupported("Value helper constructor must assign parameters directly to fields")
+            if ctor_params[rhs.member] != self.field_types[fname]:
+                raise Unsupported("Value helper constructor parameter/field type mismatch: " + fname)
+            assigned[fname] = rhs.member
+        if set(assigned) != set(self.field_types) or len(assigned) != len(ctor_param_order):
+            raise Unsupported("Value helper constructor must initialize every private final field from its parameters")
+        param_to_field = {p: f for f, p in assigned.items()}
+        if len(param_to_field) != len(ctor_param_order):
+            raise Unsupported("Value helper constructor parameters must map 1-to-1 to fields")
+        self.ctor_fields = [(param_to_field[p], self.field_types[param_to_field[p]]) for p in ctor_param_order]
+
+        for method in cls.methods:
+            if ("static" in method.modifiers or "synchronized" in method.modifiers
+                    or "native" in method.modifiers or method.return_type is None
+                    or method.type_parameters or method.throws or method.body is None):
+                raise Unsupported("Value helper methods must be pure non-void instance methods: " + method.name)
+            if method.name in self.methods:
+                raise Unsupported("Overloaded value helper methods are unsupported: " + method.name)
+            self.methods[method.name] = method
+            if method.name == "toString" and not method.parameters and self._value_type(method.return_type) == "string":
+                self._validate_pure_tostring(method)
+                self.optional_methods.add("toString")
+
+    def _resolves_type(self, reference, qualified):
+        if not isinstance(reference, J.ReferenceType) or reference.dimensions:
+            return False
+        name = PureStaticHelper._type_name(reference)
+        if "." in name:
+            return name == qualified
+        simple = qualified.rsplit(".", 1)[1]
+        if name != simple:
+            return False
+        explicit = {i.path for i in self.imports if not i.static and not i.wildcard and i.path.rsplit(".", 1)[1] == simple}
+        if explicit:
+            return explicit == {qualified}
+        return any(not i.static and i.wildcard and i.path == qualified.rsplit(".", 1)[0] for i in self.imports)
+
+    def _java_lang_name(self, simple):
+        explicit = {i.path for i in self.imports if not i.static and not i.wildcard and i.path.rsplit(".", 1)[-1] == simple}
+        return not explicit or explicit == {"java.lang." + simple}
+
+    def _value_type(self, ref):
+        if getattr(ref, "dimensions", None):
+            raise Unsupported("Array types are unsupported in value helper")
+        if isinstance(ref, J.BasicType):
+            if ref.name in {"int", "long", "double", "boolean"}:
+                return "bool" if ref.name == "boolean" else ref.name
+            raise Unsupported("Unsupported basic type in value helper: " + ref.name)
+        if isinstance(ref, J.ReferenceType):
+            if self._resolves_type(ref, "java.math.BigDecimal"):
+                return "decimal"
+            name = PureStaticHelper._type_name(ref)
+            if name in {"String", "java.lang.String"} and self._java_lang_name("String"):
+                return "string"
+        raise Unsupported("Unsupported type in value helper")
+
+    def _validate_pure_tostring(self, method):
+        if len(method.body) != 1 or not isinstance(method.body[0], J.ReturnStatement) or method.body[0].expression is None:
+            raise Unsupported("Value helper toString() must be a single pure return statement")
+        expr = method.body[0].expression
+        if (not isinstance(expr, J.ClassCreator) or expr.body
+                or not isinstance(expr.type, J.ReferenceType)
+                or PureStaticHelper._type_name(expr.type) not in {"StringBuilder", "java.lang.StringBuilder"}
+                or not self._java_lang_name("StringBuilder")):
+            raise Unsupported("Unsupported value helper toString() implementation")
+        sels = list(expr.selectors or [])
+        if not sels or not isinstance(sels[-1], J.MethodInvocation) or sels[-1].member != "toString" or sels[-1].arguments:
+            raise Unsupported("Value helper toString() must end with .toString()")
+        for call in sels[:-1]:
+            if not isinstance(call, J.MethodInvocation) or call.member != "append" or len(call.arguments) != 1:
+                raise Unsupported("Value helper toString() may only chain StringBuilder.append")
+            arg = call.arguments[0]
+            if isinstance(arg, J.Literal):
+                continue
+            if isinstance(arg, J.This) and not arg.qualifier and len(arg.selectors or []) == 1 and isinstance(arg.selectors[0], J.MemberReference) and arg.selectors[0].member in self.field_types:
+                continue
+            if isinstance(arg, J.MemberReference) and arg.qualifier in {None, "", "this"} and not arg.selectors and arg.member in self.field_types:
+                continue
+            if (isinstance(arg, J.MethodInvocation) and arg.qualifier in {None, ""} and arg.member == "getClass"
+                    and not arg.arguments and len(arg.selectors or []) == 1
+                    and isinstance(arg.selectors[0], J.MethodInvocation) and arg.selectors[0].member == "getName"
+                    and not arg.selectors[0].arguments):
+                continue
+            raise Unsupported("Unsupported argument in value helper toString()")
+
+    def _resolve_math_context(self, node, mc_params):
+        if isinstance(node, J.MemberReference) and not node.selectors and not node.prefix_operators and not node.postfix_operators:
+            if not node.qualifier and node.member in mc_params:
+                return mc_params[node.member]
+            if node.member == "DECIMAL64" and node.qualifier in {"MathContext", "java.math.MathContext"}:
+                if self._resolves_type(J.ReferenceType(name=node.qualifier), "java.math.MathContext") or node.qualifier == "java.math.MathContext":
+                    return 16
+        raise Unsupported("Only MathContext.DECIMAL64 is supported for BigDecimal division")
+
+    def _apply_decimal_chain(self, base_expr, selectors, locals_types, mc_params):
+        cur = base_expr
+        for sel in selectors:
+            if not isinstance(sel, J.MethodInvocation) or sel.type_arguments:
+                raise Unsupported("Unsupported selector on BigDecimal in value helper")
+            if sel.member in {"add", "subtract", "multiply"} and len(sel.arguments) == 1:
+                op = {"add": "+", "subtract": "-", "multiply": "*"}[sel.member]
+                rhs = self._expr(sel.arguments[0], locals_types, mc_params)
+                cur = {"kind": "bd_op", "operator": op, "left": cur, "right": rhs, "precision": 0}
+            elif sel.member == "divide" and len(sel.arguments) == 2:
+                rhs = self._expr(sel.arguments[0], locals_types, mc_params)
+                prec = self._resolve_math_context(sel.arguments[1], mc_params)
+                cur = {"kind": "bd_op", "operator": "/", "left": cur, "right": rhs, "precision": prec}
+            elif sel.member == "stripTrailingZeros" and not sel.arguments:
+                cur = {"kind": "bd_strip_zeros", "expr": cur}
+            elif sel.member == "doubleValue" and not sel.arguments:
+                cur = {"kind": "bd_to_double", "expr": cur}
+            else:
+                raise Unsupported("Unsupported BigDecimal method in value helper: " + sel.member)
+        return cur
+
+    def _expr(self, node, locals_types, mc_params):
+        if getattr(node, "postfix_operators", None):
+            raise Unsupported("Postfix operators in value helper unsupported")
+        if isinstance(node, J.Literal):
+            t, v = parse_scalar_literal(node)
+            return {"kind": "long_literal", "value": v} if t == "long" else {"kind": "literal", "value": v}
+        if isinstance(node, J.This) and not node.qualifier and node.selectors:
+            first = node.selectors[0]
+            if isinstance(first, J.MemberReference) and not first.qualifier and not first.selectors and first.member in self.field_types:
+                base = {"kind": "local", "name": first.member}
+                rest = list(node.selectors[1:])
+                res = self._apply_decimal_chain(base, rest, locals_types, mc_params) if rest else base
+            else:
+                raise Unsupported("Unsupported this selector in value helper")
+        elif isinstance(node, J.MemberReference):
+            if node.qualifier not in {None, "", "this", self.name}:
+                raise Unsupported("Unsupported qualified member in value helper: " + str(node.qualifier))
+            sels = list(node.selectors or [])
+            if node.member in locals_types:
+                base = {"kind": "local", "name": node.member}
+                res = self._apply_decimal_chain(base, sels, locals_types, mc_params) if sels else base
+            elif node.member in self.constants and not sels:
+                t, v = self.constants[node.member]
+                res = {"kind": "long_literal", "value": v} if t == "long" else {"kind": "literal", "value": v}
+            else:
+                raise Unsupported("Unknown member in value helper: " + node.member)
+        elif isinstance(node, J.MethodInvocation):
+            q = node.qualifier or ""
+            if q in {"BigDecimal", "java.math.BigDecimal"} and node.member == "valueOf" and len(node.arguments) == 1:
+                if not (q == "java.math.BigDecimal" or self._resolves_type(J.ReferenceType(name="BigDecimal"), "java.math.BigDecimal")):
+                    raise Unsupported("Shadowed BigDecimal unsupported")
+                base = {"kind": "bd_from_double", "expr": self._expr(node.arguments[0], locals_types, mc_params)}
+                sels = list(node.selectors or [])
+                res = self._apply_decimal_chain(base, sels, locals_types, mc_params) if sels else base
+            elif q.removeprefix("this.") in locals_types and locals_types[q.removeprefix("this.")] == "decimal":
+                base = {"kind": "local", "name": q.removeprefix("this.")}
+                first = copy(node)
+                first.qualifier = ""
+                first.selectors = []
+                res = self._apply_decimal_chain(base, [first, *(node.selectors or [])], locals_types, mc_params)
+            else:
+                raise Unsupported(f"Unsupported method call in value helper: {q}.{node.member}")
+        elif isinstance(node, J.BinaryOperation):
+            res = {
+                "kind": "binary",
+                "operator": node.operator,
+                "left": self._expr(node.operandl, locals_types, mc_params),
+                "right": self._expr(node.operandr, locals_types, mc_params),
+            }
+        else:
+            raise Unsupported("Unsupported expression in value helper: " + type(node).__name__)
+        for op in reversed(getattr(node, "prefix_operators", None) or []):
+            res = {"kind": "unary", "operator": op, "operand": res}
+        return res
+
+    def translate_method(self, method_name, ir, mc_precisions=None):
+        mc_precisions = dict(mc_precisions or {})
+        key = (method_name, tuple(sorted(mc_precisions.items())))
+        if key in self.translated_methods:
+            return self.translated_methods[key]
+        if method_name not in self.methods:
+            raise Unsupported(f"Unknown value helper method {self.name}.{method_name}")
+        if method_name in self.translating_stack:
+            raise Unsupported("Recursive value helper method unsupported: " + method_name)
+        method = self.methods[method_name]
+        self.translating_stack.append(method_name)
+        try:
+            ret_t = self._value_type(method.return_type)
+            params = [{"name": fn, "type": ft} for fn, ft in self.ctor_fields]
+            locals_types = dict(self.field_types)
+            mc_params = {}
+            mc_positions = {}
+            for idx, p in enumerate(method.parameters):
+                if p.varargs or p.annotations or p.name in locals_types:
+                    raise Unsupported("Invalid/shadowing parameter in value helper method")
+                if self._resolves_type(p.type, "java.math.MathContext"):
+                    if idx not in mc_precisions:
+                        raise Unsupported("Missing MathContext precision binding for " + method_name)
+                    mc_params[p.name] = mc_precisions[idx]
+                    mc_positions[idx] = p.name
+                else:
+                    pt = self._value_type(p.type)
+                    params.append({"name": p.name, "type": pt})
+                    locals_types[p.name] = pt
+            ops = []
+            for stmt in method.body:
+                if isinstance(stmt, J.ReturnStatement) and stmt.expression is not None:
+                    ops.append({"op": "return", "expr": self._expr(stmt.expression, locals_types, mc_params)})
+                else:
+                    raise Unsupported("Only pure return statements are supported in value helper methods")
+            ir_fn_name = f"{self.name}_{method_name}"
+            ir.setdefault("functions", []).append({
+                "name": ir_fn_name,
+                "params": params,
+                "return_type": ret_t,
+                "operations": ops,
+            })
+            meta = {
+                "ir_name": ir_fn_name,
+                "return_type": ret_t,
+                "mc_positions": set(mc_positions),
+                "total_method_params": len(method.parameters),
+            }
+            self.translated_methods[key] = meta
+            self.used_methods.add(method_name)
+            return meta
+        finally:
+            self.translating_stack.pop()
+
+
+def load_helper_class(java_text, expected_package, package_name, ids, strings):
+    """Load either a PureStaticHelper (stateless) or PureValueHelper (immutable value class)."""
+    tree = javalang.parse.parse(java_text)
+    if len(tree.types) == 1 and isinstance(tree.types[0], J.ClassDeclaration) and tree.types[0].constructors:
+        return PureValueHelper(java_text, expected_package, package_name, ids, strings)
+    return PureStaticHelper(java_text, expected_package, package_name, ids, strings)

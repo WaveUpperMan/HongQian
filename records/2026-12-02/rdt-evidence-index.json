@@ -1,0 +1,135 @@
+{
+  "date": "2026-12-02",
+  "scope": "Bounded reactive forms (GridLayout, Space, requestFocus, dynamic setEnabled, TextWatcher, OnFocusChangeListener, widget Set, US DecimalFormat, immutable BigDecimal PureValueHelper) verified on Rule of Three 1.0.1",
+  "branch": "feat/reactive-form-migration",
+  "base_commit": "f40973a9020856dc92ba10d20dc0b68fc73c4dc4",
+  "external_case": {
+    "case_name": "rule_of_three_101",
+    "provenance": "external_release",
+    "upstream_metadata": {
+      "path": "fixtures\\external\\rule_of_three_101\\case.json",
+      "sha256": "0f5bad1d1f86dee9d3fe6edcb7b3b7c1a0da71a5a95ef23e23d9e199d85e835a",
+      "bytes": 3447
+    },
+    "upstream_license": {
+      "path": "fixtures\\external\\rule_of_three_101\\UPSTREAM-LICENSE.txt",
+      "sha256": "eb3d7b5485466acbd81f2b496f595ab637d2792e268206b27d99e793bdb67549",
+      "bytes": 10351
+    },
+    "frozen_ui_oracle": {
+      "path": "fixtures\\external\\rule_of_three_101\\ui-oracle.json",
+      "sha256": "dd7b86e0095a2503b0adf5f95e08c11d80fdb264d0a408d242c280c8941f2ca9",
+      "bytes": 61104
+    },
+    "reference_scope": "APK_JADX_SOURCE_RECOMPILED_JVM_WITH_NARROW_ANDROID_STUBS_LOCALE_US",
+    "source_apk_sha256": "b24ceb8f12ab00ba125a565cc01368f8f973035d019fedab50c97b15f2709629",
+    "fdroid_signer_cert_sha256": "e79b2696bfbd0e69a7ef3668401a5611ae389c3478bdcbe2c5d9f8b7824c90a8",
+    "signature_execution": {
+      "path": "artifacts\\ext3-20261202\\rdt-signature\\execution.json",
+      "sha256": "3b52dfffa3d54f3b127343db7eb450fd140008121f6321e5ff03b05009d57057",
+      "bytes": 956
+    },
+    "summary_path": "D:\\HarmonyTools\\evaluation\\20261202\\rdt-emulator-v2\\summary.json",
+    "summary_sha256": "143e87eed3e092578be09fdfd06b15a33f30df0f68a0a0d9e6750fc64973da69",
+    "hap_sha256": "e16c91a15eabee7ac9dea19c9118b766ac40bf0be9193ab4a653aa1f307662d5",
+    "stages": {
+      "project_generation": "passed_with_explicit_scope_warnings",
+      "host_semantics": "passed (5 traces / 43 snapshots)",
+      "harmony_build": "passed_unsigned",
+      "installation": "passed_emulator_unsigned",
+      "emulator_behavior": "passed_emulator"
+    },
+    "traces": 5,
+    "host_snapshots": 43,
+    "emulator_snapshots": 43,
+    "png_hashes_rechecked": 43,
+    "actual_layouts_rechecked": 43,
+    "enabled_assertions_rechecked": 602,
+    "device_commands": 407,
+    "device": {
+      "guest_fullname": "OpenHarmony-7.0.0.105",
+      "api_version": "26",
+      "model": "emulator",
+      "boot_completed": "true",
+      "manufacturer": "HUAWEI",
+      "release_type": "Release"
+    },
+    "diagnostics": [
+      {
+        "severity": "warning",
+        "code": "EMPTY_OPTIONS_MENU_IGNORED",
+        "message": "Recognized empty no-op onCreateOptionsMenu(Menu) returning a boolean literal without menu inflation."
+      },
+      {
+        "severity": "warning",
+        "code": "LOCALE_US_DECIMAL_FORMAT",
+        "message": "Bounded String.format(\"%.Nf\", double) / DecimalFormat.getInstance() uses US dot-decimal and comma-grouping formatting; locale-specific separators are not migrated."
+      },
+      {
+        "severity": "warning",
+        "code": "DEFAULT_RESOURCE_CONFIG_ONLY",
+        "message": "Only default portrait layout and default res/values resources are migrated; alternate resource configurations ignored: values-de"
+      },
+      {
+        "severity": "warning",
+        "code": "COSMETIC_LAYOUT_ONLY",
+        "message": "Basic component structure is generated; pixel layout, theme, keyboard and accessibility fidelity are not verified."
+      }
+    ],
+    "passed": true
+  },
+  "audit": {
+    "path": "artifacts\\ext3-20261202\\milestone-audit-v1\\audit.json",
+    "sha256": "255777c26fa95e12a6437d42555c145d702814aaf899f5a243d936b4b68553cd",
+    "bytes": 1930
+  },
+  "pytest": {
+    "summary": "340 passed in 46.34s",
+    "execution": {
+      "path": "artifacts\\ext3-20261202\\pytest-v2\\execution.json",
+      "sha256": "90e7c7b1db418e7f67bee546fa9a5c552130eb7f012e4d0becb53210e015b9c9",
+      "bytes": 1080
+    }
+  },
+  "legacy_host_semantics": {
+    "summary": "7/7 passed (HOST_ONLY)",
+    "execution": {
+      "path": "artifacts\\ext3-20261202\\legacy-host-v2\\execution.json",
+      "sha256": "51083cd2e694c0909497cc10b48d75403a6b1a81f1bb70143ee9fe167aaad728",
+      "bytes": 1153
+    }
+  },
+  "preserved_failures": {
+    "first_unmodified_convert": {
+      "path": "artifacts\\ext3-20261202\\rdt-convert-v1\\execution.json",
+      "sha256": "0e4fb0beca091ffb9c34d62feca486a23d92cd2723b2f5ce87c26806cb8aba10",
+      "bytes": 966
+    },
+    "first_impl_convert_generic_set": {
+      "path": "artifacts\\ext3-20261202\\rdt-host-build-v2\\execution.json",
+      "sha256": "454474eafa40a26d4c78b890fd515800f81b9cb0f899a541fb67212c922f46ec",
+      "bytes": 1475
+    },
+    "first_arkts_build_object_is_and_literal_eq": {
+      "path": "artifacts\\ext3-20261202\\rdt-host-build-v3\\execution.json",
+      "sha256": "e4fd68185a1f5e06f138b3fa39efb4fb81ca68ca53ff7d6bef678f7099598cf5",
+      "bytes": 1475
+    },
+    "first_pytest_mojibake_env_path": {
+      "path": "artifacts\\ext3-20261202\\pytest-v1\\execution.json",
+      "sha256": "c565a3bee78869974c8af4e24b0b9527a7c41a749e8a41c998df6579d5b74127",
+      "bytes": 1081
+    },
+    "first_emulator_lockscreen_trace0": {
+      "path": "artifacts\\ext3-20261202\\rdt-emulator-v1\\execution.json",
+      "sha256": "cd54dcd67a636604b3b5647aadd219ee701a550cb39c83c242da4303b858b26f",
+      "bytes": 1566
+    }
+  },
+  "not_verified": {
+    "signing": "not_run",
+    "android_device_behavior": "not_run",
+    "physical_harmony_device_behavior": "not_run",
+    "device_behavior_comparison": "not_run"
+  }
+}

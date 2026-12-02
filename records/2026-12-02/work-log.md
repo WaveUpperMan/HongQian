@@ -68,3 +68,42 @@
 - **真实鸿蒙模拟器多页 + 持久化验收（自建回归，单列，不计入外部应用）**：
   - 工程生成、主机对照（15/15）、未签名 HAP 构建（`passed_build_unsigned`，HAP SHA-256 `4e0af8d3e5dffe53a3d2ac2269de3959d7557cc9534f526477f4ad797e1699b6`）、OpenHarmony-7.0.0.105 模拟器安装与多页面行为验收（`D:/HarmonyTools/evaluation/20261202/multipage-emulator-v1`，退出码 `0`）：**1 组 / 15 快照全部通过**（覆盖 UTF-8 字符串+整数+布尔三类 `Intent` 传参、次页状态修改与 `SharedPreferences` 写入、`finish()` 返回自动触发首页 `onPageShow` 刷新、取消返回、系统返回键 `KEYCODE_BACK`、清空与 **2 次 `aa force-stop` 冷重启读回**，共 129 条 HDC 命令）。
   - 事后独立审计 `artifacts/multipage-20261202/milestone-audit-v1/audit.json`（SHA-256 `8923fa3c9a7a01906e8357ae283d26723a0be9902b9c3d1f1df55995deb4620e`）逐一核验全部 15 份布局 JSON、15 张 PNG、HAP 哈希与报告快照，全部通过。索引见 `records/2026-12-02/multipage-evidence-index.json`。
+
+## 7. 续推：第 3 个真实外部开源 APK 迁移（Rule of Three 1.0.1，分支 `feat/reactive-form-migration`）
+
+- **选型与溯源**：从本地 F-Droid Archive 缓存索引中选定 **Rule of Three 1.0.1**（`de.steinpfeffer.rdt_1.apk`，23,895 字节，单 DEX 11,996 字节，零权限、无原生 `.so`，仅 `BuildConfig.java`、`MainActivity.java`、`RuleOfThreeCalculator.java` 三类）：
+  - 来源：F-Droid Archive `https://f-droid.org/archive/de.steinpfeffer.rdt_1.apk`；上游仓库 `https://github.com/jufickel/rdt`（tag `v1.0.1`，commit `2be9689d45320284b895841f7d967a96dd106db0`）。
+  - 许可：Apache-2.0（`fixtures/external/rule_of_three_101/UPSTREAM-LICENSE.txt`，SHA-256 `eb3d7b5485466acbd81f2b496f595ab637d2792e268206b27d99e793bdb67549`）。
+  - APK SHA-256：`b24ceb8f12ab00ba125a565cc01368f8f973035d019fedab50c97b15f2709629`（与 F-Droid Archive 索引一致）；`apksigner` 核验（`artifacts/ext3-20261202/rdt-signature`，退出码 `0`）确认 F-Droid v1 JAR 签名证书 SHA-256 `e79b2696bfbd0e69a7ef3668401a5611ae389c3478bdcbe2c5d9f8b7824c90a8`。
+- **首轮失败保留与独立预期先冻**：
+  - 未修改代码前：`artifacts/ext3-20261202/rdt-inspect-v1`（退出码 `0`）体检通过；`artifacts/ext3-20261202/rdt-convert-v1`（退出码 `2`）阻塞：`Helper class must not extend/implement or declare constructors: RuleOfThreeCalculator`（原位保留）。
+  - 在改动 `src/hongqian/` 前编写独立 JDK 21 参考驱动 `fixtures/external/rule_of_three_101/build_reference.py`（编译 APK 新解包 Java + 窄 Android UI 桩，不读取 IR），冻结 5 组轨迹 / 43 快照（含全部 14 控件文本与动态 `enabled` 状态，覆盖单位镜像、千分位分组、焦点格式化/重编辑、`BigDecimal`/`MathContext.DECIMAL64` 计算、清空必填项、负数与 UTF-8 单位“升/元”及全重置）至 `fixtures/external/rule_of_three_101/ui-oracle.json`（`rdt-reference-v2`，schema `1.0`）。
+- **通用能力扩展（无包名模板，未知用法全阻塞）**：
+  - 新增 `src/hongqian/decimal_math.py`：`JavaBigDecimal`（`MathContext.DECIMAL64` 16 位 `HALF_EVEN`）与 US `DecimalFormat`（`format`/`parse`）及 `Double.valueOf` 解析，Python 与 ArkTS 实现与 JDK 21 三方 41 项边界对照 100% 一致。
+  - `src/hongqian/helper_classes.py`：新增不可变值辅助类 `PureValueHelper`（`private final` 字段 + 单构造 1 对 1 赋值 + 纯 `BigDecimal` 方法 + 受限纯 `toString()` 校验）。
+  - `src/hongqian/semantics.py` / `frontend.py` / `codegen.py`：支持 `GridLayout`（按行列归组）与 cosmetic `Space`、`<requestFocus/>`、`android:enabled`、`android:hint`、`Set<TextView>`/`HashSet` 状态集合、`TextWatcher.afterTextChanged` 同步监听、私有内部类/匿名 `View.OnFocusChangeListener`、`setEnabled`/`requestFocus`、零参简单构造、`DecimalFormat` 与 `ParseException` 表达式级回退（`try_expr`）、以及带 `EMPTY_OPTIONS_MENU_IGNORED` 警告的空 `onCreateOptionsMenu`。
+  - `scripts/verify_apk_case.py`：扩展支持按步骤校验控件 `enabled` 布尔状态（主机与模拟器同步校验）；`scripts/workbench_ui/app.js` 补齐 `EMPTY_OPTIONS_MENU_IGNORED` 中文说明。
+  - 新增 `tests/test_reactive_forms.py` 16 项主机与失闭测试。
+- **中间失败保留**：
+  1. `artifacts/ext3-20261202/rdt-host-build-v2`（退出码 `1`）：`resolves_type` 对泛型 `Set<TextView>` 提前抛出 `A scalar, nongeneric reference type is required`，修正后复跑。
+  2. `artifacts/ext3-20261202/rdt-host-build-v3`（退出码 `1`）：主机 43/43 通过，但 ArkTS 编译报 `Object.is` 属于 `arkts-limited-stdlib` 且字面量相等触发类型无交集错误；改用 `(value === 0 && (1 / value) < 0)` 并常量折叠字符串字面量相等后，`rdt-host-build-v4`（退出码 `0`）通过 `passed_build_unsigned`。
+  3. `artifacts/ext3-20261202/pytest-v1`（退出码 `1`，339 passed / 1 failed）：PowerShell 传入含中文绝对路径的 `HONGQIAN_LISTENER_APK` 发生编码失真；改用相对路径后 `pytest-v2`（退出码 `0`）**`340 passed in 46.34s`**，7 组历史主机对照 `legacy-host-v2` 全部通过。
+  4. `artifacts/ext3-20261202/rdt-emulator-v1`（退出码 `1`，35/43 通过）：冷启动后首次 `aa start` 命中模拟器锁屏（`Error Code:10106102`）导致 `trace-000` 未拉起，随后 4 组 35/35 全通过。保留失败记录后，以新目录 `rdt-emulator-v2` 完整重跑。
+- **分阶段验收结论（Rule of Three 1.0.1，真实外部开源 APK #3）**：
+  - 工程生成：通过（含 4 条显式边界警告：`EMPTY_OPTIONS_MENU_IGNORED`、`LOCALE_US_DECIMAL_FORMAT`、`DEFAULT_RESOURCE_CONFIG_ONLY`、`COSMETIC_LAYOUT_ONLY`）。
+  - 主机语义对照：通过（5 组 / 43 快照，含全部控件文本与 `enabled` 状态）。
+  - 未签名 HAP 构建：通过（`passed_unsigned`，HAP SHA-256 `e16c91a15eabee7ac9dea19c9118b766ac40bf0be9193ab4a653aa1f307662d5`）。
+  - OpenHarmony-7.0.0.105 模拟器安装与端到端行为验收（`D:/HarmonyTools/evaluation/20261202/rdt-emulator-v2`，退出码 `0`）：**`passed_emulator`，5 组 / 43 快照、602 次控件 `enabled` 断言全部通过，共 407 条 HDC 命令**。
+  - 独立事后审计 `artifacts/ext3-20261202/milestone-audit-v1/audit.json`（SHA-256 `255777c26fa95e12a6437d42555c145d702814aaf899f5a243d936b4b68553cd`）逐一重读 43 份布局 JSON、43 张 `1320×2232` PNG 与 HAP 哈希全部一致。索引见 `records/2026-12-02/rdt-evidence-index.json`。
+
+## 8. 续推：本地浏览器操作台端到端验收（3 份 APK，端口 `8767`）
+
+- 在 `HongQian_API26`（`127.0.0.1:10001`）就绪状态下，启动 `scripts/workbench.py --no-browser --port 8767 --runs D:/HarmonyTools/workbench/runs-20261202`，通过内置浏览器真实操作页面完成全部 3 份 APK 的端到端流程，并验证 `390×844` 窄屏无页面级水平溢出：
+
+| 输入 APK | 来源类别 | 任务 ID | 中文诊断核对 | 下载哈希复核（工程 ZIP / 未签名 HAP） | 模拟器可见窗口启动（`emulator_window_visible`） |
+|---|---|---|---|---|---|
+| `org.kaziprst.android.ndfilter_1.apk` | 真实外部开源 APK #2 | `10930b67ad164482b6202b03a76cd322` | 状态恢复范围提示、小数格式区域提示、默认资源配置提示、布局提示 | HTTP 下载与磁盘 SHA-256 逐字节一致 | 通过（`1320×2232` 截图与布局已核验；不含 55 步行为重放） |
+| `de.steinpfeffer.rdt_1.apk` | 真实外部开源 APK #3 | `a6b37012ef5641a08c3ddf4a17f79100` | 空菜单回调提示、小数格式区域提示、默认资源配置提示、布局提示 | HTTP 下载与磁盘 SHA-256 逐字节一致 | 通过（`1320×2232` 截图与布局已核验；不含 43 步行为重放） |
+| `multipage-ledger.apk` | 自建多页回归（单列） | `bb527e3be0ef41c9a1df62225645a594` | 页面字符串参数默认值提示、布局提示 | HTTP 下载与磁盘 SHA-256 逐字节一致 | 通过（`1320×2232` 截图与布局已核验；不含 15 步行为重放） |
+
+- 宿主端复核产物位于 `artifacts/workbench-20261202/audit-v2/verification.json`（保留首轮路径拼接报错目录 `audit-v1`）与 `records/2026-12-02/workbench-evidence-index.json`；本轮操作台启动范围明确限定为 `emulator_window_visible`，`behavior`/`signing`/`physical_device` 均为 `not_run`。

@@ -16,7 +16,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 import javalang
 from javalang import tree as J
-from .helper_classes import PureStaticHelper, parse_scalar_literal, validate_build_config
+from .helper_classes import PureStaticHelper, load_helper_class, parse_scalar_literal, validate_build_config
 from .semantics import IDENTIFIER, Unsupported, expression_type, validate_ir, validate_store_name, widgets
 
 ANDROID = "{http://schemas.android.com/apk/res/android}"
@@ -76,6 +76,14 @@ class Translator:
         self.local_resources = set()
         self.local_arrays = {}
         self.local_scalars = {}
+        self.caller_local_types = {}
+        self.decimal_formats = {}
+        self.inner_focus_classes = {}
+        self.local_focus_listeners = {}
+        self.widget_params = {}
+        self.editable_params = {}
+        self.expr_params = {}
+        self.current_inner_class = None
         self.allow_startup_locals = False
         self.in_listener = False
         self.dynamic_handlers = {}
@@ -89,6 +97,8 @@ class Translator:
         self.storage_stores = [s["store"] for s in self.ir.get("storage", [])]
         self.used_instance_state = False
         self.used_string_extra = False
+        self.used_locale_decimal_format = False
+        self.used_empty_options_menu = False
         self.ids = {}
         public = resources / "res/values/public.xml"
         if public.exists():
@@ -137,7 +147,7 @@ class Translator:
         return ".".join(parts)
 
     def resolves_type(self, reference, qualified):
-        if not isinstance(reference, J.ReferenceType) or reference.dimensions:
+        if not isinstance(reference, J.ReferenceType) or reference.dimensions or reference.arguments:
             return False
         name = self.type_name(reference)
         if "." in name:
@@ -153,7 +163,7 @@ class Translator:
                    for i in self.imports)
 
     def is_nested_type(self, reference, outer_qualified, inner_name):
-        if not isinstance(reference, J.ReferenceType) or reference.dimensions:
+        if not isinstance(reference, J.ReferenceType) or reference.dimensions or reference.arguments:
             return False
         name = self.type_name(reference)
         outer_simple = outer_qualified.rsplit(".", 1)[1]
@@ -179,6 +189,105 @@ class Translator:
     def is_intent_type(self, reference):
         return self.resolves_type(reference, "android.content.Intent")
 
+    def is_decimal_format_type(self, reference):
+        return self.resolves_type(reference, "java.text.DecimalFormat")
+
+    def is_big_decimal_type(self, reference):
+        return self.resolves_type(reference, "java.math.BigDecimal")
+
+    def is_math_context_type(self, reference):
+        return self.resolves_type(reference, "java.math.MathContext")
+
+    def is_text_watcher_type(self, reference):
+        return self.resolves_type(reference, "android.text.TextWatcher")
+
+    def is_editable_type(self, reference):
+        return self.resolves_type(reference, "android.text.Editable")
+
+    def is_focus_listener_type(self, reference):
+        return self.is_nested_type(reference, "android.view.View", "OnFocusChangeListener")
+
+    def is_number_type(self, reference):
+        if not isinstance(reference, J.ReferenceType) or reference.dimensions or reference.arguments:
+            return False
+        name = self.type_name(reference)
+        return name in {"Number", "java.lang.Number"} and self.java_lang_name("Number")
+
+    def is_view_or_widget_type(self, reference):
+        if not isinstance(reference, J.ReferenceType) or reference.dimensions or reference.arguments:
+            return False
+        for qualified in (
+            "android.view.View", "android.widget.TextView",
+            "android.widget.EditText", "android.widget.Button", "android.widget.NumberPicker",
+        ):
+            if self.resolves_type(reference, qualified):
+                return True
+        return False
+
+    def is_widget_or_string_set_type(self, reference):
+        if not isinstance(reference, J.ReferenceType) or reference.dimensions:
+            return False
+        plain = copy(reference)
+        plain.arguments = None
+        if not self.resolves_type(plain, "java.util.Set"):
+            return False
+        if not reference.arguments:
+            return True
+        if len(reference.arguments) != 1 or not isinstance(reference.arguments[0], J.TypeArgument):
+            return False
+        arg_t = reference.arguments[0].type
+        if arg_t is None:
+            return False
+        if self.is_view_or_widget_type(arg_t):
+            return True
+        if isinstance(arg_t, J.ReferenceType) and not arg_t.dimensions and not arg_t.arguments:
+            n = self.type_name(arg_t)
+            return n in {"String", "java.lang.String"} and self.java_lang_name("String")
+        return False
+
+    def is_hashset_creator(self, node):
+        if (not isinstance(node, J.ClassCreator) or node.qualifier or node.body
+                or node.arguments or node.selectors or node.prefix_operators or node.postfix_operators
+                or node.constructor_type_arguments):
+            return False
+        if not isinstance(node.type, J.ReferenceType) or node.type.dimensions:
+            return False
+        plain = copy(node.type)
+        plain.arguments = None
+        return self.resolves_type(plain, "java.util.HashSet")
+
+    def is_decimal_format_get_instance(self, node):
+        if isinstance(node, J.Cast):
+            if (getattr(node, "prefix_operators", None) or getattr(node, "postfix_operators", None)
+                    or getattr(node, "selectors", None) or not self.is_decimal_format_type(node.type)):
+                return False
+            node = node.expression
+        if (not isinstance(node, J.MethodInvocation) or node.member != "getInstance"
+                or node.arguments or node.selectors or node.type_arguments
+                or node.prefix_operators or node.postfix_operators):
+            return False
+        q = node.qualifier or ""
+        return q in {"DecimalFormat", "java.text.DecimalFormat"} and (
+            q == "java.text.DecimalFormat" or self.resolves_type(J.ReferenceType(name="DecimalFormat"), "java.text.DecimalFormat")
+        )
+
+    def resolve_widget_id_arg(self, node):
+        """Resolve a plain widget field, startup local, or widget param to its layout widget ID."""
+        if (isinstance(node, J.MemberReference) and node.qualifier in {None, ""}
+                and not node.selectors and not node.prefix_operators and not node.postfix_operators
+                and node.member in self.widget_params):
+            return self.widget_params[node.member]
+        try:
+            name, calls = self.chain(node)
+        except Unsupported:
+            return None
+        if calls:
+            return None
+        if name in self.widget_params:
+            return self.widget_params[name]
+        bindings = {**self.bindings, **self.local_bindings} if self.allow_startup_locals else self.bindings
+        return bindings.get(name)
+
     def is_string_array_type(self, reference):
         if not isinstance(reference, J.ReferenceType) or len(reference.dimensions or []) != 1 or reference.arguments:
             return False
@@ -194,8 +303,97 @@ class Translator:
                 and not node.type_arguments and not node.prefix_operators
                 and not node.postfix_operators)
 
+    def _eval_widget_factory(self, call, cast_type):
+        """Evaluate a private widget-lookup factory method such as getTextViewById(R.id.x) or getTextViewAndAddWatcher(R.id.x)."""
+        mname = call.member
+        if mname not in self.methods or len(call.arguments) != 1:
+            return None
+        method = self.methods[mname]
+        if (method.modifiers != {"private"} or method.throws or method.body is None
+                or len(method.parameters) != 1 or method.parameters[0].varargs
+                or not self.scalar_int(method.parameters[0].type)):
+            return None
+        if mname in self.helper_stack or len(self.helper_stack) >= 8:
+            raise Unsupported("Recursive widget factory helper unsupported: " + mname)
+        ident = self.resource(call.arguments[0], "id")
+        param_name = method.parameters[0].name
+        self.used_methods.add(mname)
+        self.helper_stack.append(mname)
+        try:
+            return self._run_widget_factory_body(method, param_name, ident, cast_type)
+        finally:
+            self.helper_stack.pop()
+
+    def _run_widget_factory_body(self, method, param_name, ident, cast_type):
+        # Supports either direct `return (T) findViewById(param);` OR
+        # `final T local = (T) helperOrFind(param); local.addTextChangedListener(...); return local;`
+        controls = widgets(self.page)
+        allowed = {"TextView": {"text", "button", "input"}, "EditText": {"input"}, "Button": {"button"}, "NumberPicker": {"picker"}}
+        if ident not in controls or controls[ident]["type"] not in allowed.get(cast_type, set()):
+            raise Unsupported("Widget factory binding/cast does not match layout widget")
+        bound_locals = {}
+        returned_id = None
+        for stmt in method.body:
+            if isinstance(stmt, J.LocalVariableDeclaration):
+                if stmt.modifiers - {"final"} or stmt.annotations or len(stmt.declarators) != 1:
+                    raise Unsupported("Unsupported local declaration in widget factory")
+                d = stmt.declarators[0]
+                if d.dimensions or d.initializer is None:
+                    raise Unsupported("Invalid local in widget factory")
+                val = d.initializer
+                if isinstance(val, J.Cast):
+                    val = val.expression
+                sub = self._resolve_factory_lookup(val, param_name, ident, cast_type)
+                if sub != ident:
+                    raise Unsupported("Widget factory local did not resolve to passed resource ID")
+                bound_locals[d.name] = ident
+            elif isinstance(stmt, J.StatementExpression) and isinstance(stmt.expression, J.MethodInvocation):
+                inv = stmt.expression
+                if (inv.qualifier in bound_locals and inv.member == "addTextChangedListener"
+                        and len(inv.arguments) == 1 and not inv.selectors and not inv.type_arguments):
+                    self.register_text_watcher(bound_locals[inv.qualifier], inv.arguments[0], dict(bound_locals))
+                else:
+                    raise Unsupported("Unsupported statement in widget factory: " + inv.member)
+            elif isinstance(stmt, J.ReturnStatement) and stmt.expression is not None:
+                ret_expr = stmt.expression
+                if isinstance(ret_expr, J.Cast):
+                    ret_expr = ret_expr.expression
+                if isinstance(ret_expr, J.MemberReference) and not ret_expr.qualifier and not ret_expr.selectors and ret_expr.member in bound_locals:
+                    returned_id = bound_locals[ret_expr.member]
+                else:
+                    returned_id = self._resolve_factory_lookup(ret_expr, param_name, ident, cast_type)
+            else:
+                raise Unsupported("Unsupported statement in widget factory: " + type(stmt).__name__)
+        if returned_id != ident:
+            raise Unsupported("Widget factory did not return resolved widget")
+        return returned_id
+
+    def _resolve_factory_lookup(self, node, param_name, ident, cast_type):
+        if isinstance(node, J.This) and self.activity_this(node.qualifier) and len(node.selectors or []) == 1:
+            node = node.selectors[0]
+        if not isinstance(node, J.MethodInvocation) or node.qualifier not in {None, "", "this"} or len(node.arguments) != 1 or node.selectors:
+            raise Unsupported("Unsupported lookup call in widget factory")
+        arg = node.arguments[0]
+        if not (isinstance(arg, J.MemberReference) and arg.qualifier in {None, ""} and not arg.selectors and arg.member == param_name):
+            raise Unsupported("Widget factory lookup must pass its resource ID parameter unchanged")
+        if node.member == "findViewById":
+            return ident
+        if node.member in self.methods:
+            sub_method = self.methods[node.member]
+            if (sub_method.modifiers == {"private"} and not sub_method.throws and sub_method.body is not None
+                    and len(sub_method.parameters) == 1 and self.scalar_int(sub_method.parameters[0].type)):
+                if node.member in self.helper_stack or len(self.helper_stack) >= 8:
+                    raise Unsupported("Recursive widget factory helper")
+                self.used_methods.add(node.member)
+                self.helper_stack.append(node.member)
+                try:
+                    return self._run_widget_factory_body(sub_method, sub_method.parameters[0].name, ident, cast_type)
+                finally:
+                    self.helper_stack.pop()
+        raise Unsupported("Unsupported widget factory target: " + node.member)
+
     def lookup_widget(self, lookup, cast_type):
-        """Resolve only a direct, typed findViewById against the active layout."""
+        """Resolve a direct findViewById or validated private widget factory against the active layout."""
         if not self.layout_seen:
             raise Unsupported("findViewById before setContentView is unsupported")
         if isinstance(lookup, J.This):
@@ -203,6 +401,14 @@ class Translator:
                     or len(lookup.selectors or []) != 1):
                 raise Unsupported("Unsupported findViewById receiver")
             lookup = lookup.selectors[0]
+        if (isinstance(lookup, J.MethodInvocation) and lookup.qualifier in (None, "", "this")
+                and not (self.in_listener and lookup.qualifier == "this")
+                and not lookup.selectors and not lookup.type_arguments
+                and not lookup.prefix_operators and not lookup.postfix_operators
+                and lookup.member != "findViewById" and lookup.member in self.methods):
+            resolved = self._eval_widget_factory(lookup, cast_type)
+            if resolved is not None:
+                return resolved
         if (not self.plain_call(lookup, "findViewById", 1)
                 or lookup.qualifier not in (None, "", "this")):
             raise Unsupported("Only direct findViewById widget lookup is supported")
@@ -222,6 +428,8 @@ class Translator:
             ident = self.lookup_widget(node.expression, self.widget_type(node.type))
             return ident, list(getattr(node, "selectors", None) or [])
         name, calls = self.chain(node)
+        if name in self.widget_params:
+            return self.widget_params[name], calls
         bindings = {**self.bindings, **self.local_bindings} if self.allow_startup_locals else self.bindings
         if name not in bindings:
             raise Unsupported("Unknown widget receiver: " + name)
@@ -229,12 +437,17 @@ class Translator:
 
     def input_expression(self, node):
         ident, calls = self.widget_receiver(node)
-        if (widgets(self.page)[ident]["type"] != "input" or len(calls) != 2
-                or not self.plain_call(calls[0], "getText", 0)
-                or not self.plain_call(calls[1], "toString", 0)
-                or any(call.qualifier not in (None, "") for call in calls)):
-            raise Unsupported("Only input getText().toString() expressions are supported")
-        return {"kind": "input", "id": ident}
+        wtype = widgets(self.page)[ident]["type"]
+        if wtype not in {"text", "button", "input"}:
+            raise Unsupported("Only text/input/button getText() expressions are supported")
+        if (len(calls) == 2 and self.plain_call(calls[0], "getText", 0)
+                and self.plain_call(calls[1], "toString", 0)
+                and all(call.qualifier in (None, "") for call in calls)):
+            return {"kind": "input", "id": ident} if wtype == "input" else {"kind": "widget_text", "id": ident}
+        if (len(calls) == 1 and self.plain_call(calls[0], "getText", 0)
+                and calls[0].qualifier in (None, "")):
+            return {"kind": "widget_text", "id": ident}
+        raise Unsupported("Only widget getText()[.toString()] expressions are supported")
 
     def layout(self, name):
         path = self.resources / "res/layout" / (name + ".xml")
@@ -242,10 +455,66 @@ class Translator:
             raise Unsupported("Missing default XML layout")
         all_ids = set()
 
+        def resolve_xml_string(raw):
+            if raw.startswith("@string/"):
+                key = raw.split("/", 1)[1]
+                if key not in self.strings:
+                    raise Unsupported("Missing string resource")
+                return self.strings[key]
+            if raw.startswith("@"):
+                raise Unsupported("Unsupported text resource")
+            return raw
+
+        space_allowed = {
+            "id", "layout_width", "layout_height", "layout_gravity", "gravity",
+            "layout_row", "layout_column", "layout_weight", "layout_margin",
+            "layout_marginLeft", "layout_marginRight", "layout_marginTop", "layout_marginBottom",
+        }
+
+        def visit_children(parent_elem, parent_id):
+            if parent_elem.tag == "GridLayout":
+                rows_map = {}
+                for idx, child in enumerate(parent_elem):
+                    if child.tag == "Space":
+                        if len(child):
+                            raise Unsupported("Space element must not have children")
+                        for k in child.attrib:
+                            if k.removeprefix(ANDROID) not in space_allowed:
+                                raise Unsupported("Unsupported Space attribute: " + k.removeprefix(ANDROID))
+                        continue
+                    row_idx = int(child.get(ANDROID + "layout_row", "0"))
+                    col_idx = int(child.get(ANDROID + "layout_column", str(idx)))
+                    rows_map.setdefault(row_idx, []).append((col_idx, idx, child))
+                out = []
+                for r_i, row_idx in enumerate(sorted(rows_map)):
+                    items = sorted(rows_map[row_idx], key=lambda t: (t[0], t[1]))
+                    row_id = f"{parent_id}_r{r_i}"
+                    if row_id in all_ids:
+                        raise Unsupported("Duplicate generated GridLayout row ID")
+                    all_ids.add(row_id)
+                    out.append({
+                        "type": "row",
+                        "id": row_id,
+                        "text": "",
+                        "children": [visit(ch, f"{row_id}_{c_i}") for c_i, (_, _, ch) in enumerate(items)],
+                    })
+                return out
+            out = []
+            for i, child in enumerate(parent_elem):
+                if child.tag == "Space":
+                    if len(child):
+                        raise Unsupported("Space element must not have children")
+                    for k in child.attrib:
+                        if k.removeprefix(ANDROID) not in space_allowed:
+                            raise Unsupported("Unsupported Space attribute: " + k.removeprefix(ANDROID))
+                    continue
+                out.append(visit(child, f"{parent_id}_{i}"))
+            return out
+
         def visit(e, position="root"):
             types = {
                 "LinearLayout": "column", "TableLayout": "column", "TableRow": "row",
-                "RelativeLayout": "column",
+                "RelativeLayout": "column", "GridLayout": "column",
                 "TextView": "text", "EditText": "input", "Button": "button", "NumberPicker": "picker",
             }
             if e.tag not in types:
@@ -257,14 +526,7 @@ class Translator:
             if not IDENTIFIER.fullmatch(ident) or ident in all_ids:
                 raise Unsupported("Invalid/duplicate resource ID")
             all_ids.add(ident)
-            text = e.get(ANDROID + "text", "")
-            if text.startswith("@string/"):
-                key = text.split("/", 1)[1]
-                if key not in self.strings:
-                    raise Unsupported("Missing string resource")
-                text = self.strings[key]
-            elif text.startswith("@"):
-                raise Unsupported("Unsupported text resource")
+            text = resolve_xml_string(e.get(ANDROID + "text", ""))
             if t == "picker":
                 result = {"type": "picker", "id": ident, "min": 0, "max": 0, "initial": 0}
             else:
@@ -280,15 +542,36 @@ class Translator:
                 "layout_alignLeft", "layout_alignRight", "layout_alignTop", "layout_alignBottom",
                 "layout_alignBaseline", "layout_centerHorizontal", "layout_centerVertical", "layout_centerInParent",
                 "gravity", "layout_gravity",
+                "layout_row", "layout_column", "rowCount", "columnCount",
+                "minEms", "singleLine", "focusable", "focusableInTouchMode",
+                "longClickable", "textIsSelectable", "width", "textAppearance",
             }
             for key in e.attrib:
                 short = key.removeprefix(ANDROID)
                 if short == "inputType":
-                    if t != "input" or e.attrib[key] not in {"number", "0x00000002", "2"}:
-                        raise Unsupported("Only plain unsigned decimal-digit inputType=number is supported")
-                    if not re.fullmatch(r"[0-9]*", text):
-                        raise Unsupported("Numeric input initial text must contain ASCII digits only")
-                    result["input_filter"] = "digits"
+                    raw_it = e.attrib[key]
+                    if t != "input":
+                        raise Unsupported("inputType is only supported on EditText")
+                    if raw_it in {"number", "0x00000002", "2"}:
+                        if not re.fullmatch(r"[0-9]*", text):
+                            raise Unsupported("Numeric input initial text must contain ASCII digits only")
+                        result["input_filter"] = "digits"
+                    elif raw_it in {"text", "numberDecimal", "none"}:
+                        pass
+                    else:
+                        raise Unsupported("Only supported inputType values (number, text, numberDecimal, none) are allowed")
+                elif short == "enabled":
+                    if t not in {"text", "input", "button", "picker"}:
+                        raise Unsupported("enabled attribute is only supported on leaf widgets")
+                    val_en = e.attrib[key].lower()
+                    if val_en == "false":
+                        result["enabled"] = False
+                    elif val_en != "true":
+                        raise Unsupported("Unsupported enabled attribute value: " + e.attrib[key])
+                elif short == "hint":
+                    if t != "input":
+                        raise Unsupported("hint attribute is only supported on EditText")
+                    result["hint"] = resolve_xml_string(e.attrib[key])
                 elif short == "stretchColumns":
                     if e.tag != "TableLayout" or not re.fullmatch(r"\*|[0-9]+(?:,[0-9]+)*", e.attrib[key]):
                         raise Unsupported("Unsupported TableLayout stretchColumns")
@@ -304,9 +587,13 @@ class Translator:
                     raise Unsupported("Only Button XML click events are supported")
                 result["on_click"] = e.attrib[ANDROID + "onClick"]
             if t in {"column", "row"}:
-                result["children"] = [visit(child, f"{ident}_{i}") for i, child in enumerate(e)]
+                result["children"] = visit_children(e, ident)
             elif len(e):
-                raise Unsupported("Leaf widget has children")
+                if (len(e) == 1 and e[0].tag == "requestFocus" and not len(e[0])
+                        and all(k.removeprefix(ANDROID) in {"layout_width", "layout_height"} for k in e[0].attrib)):
+                    result["initial_focus"] = True
+                else:
+                    raise Unsupported("Leaf widget has children")
             return result
 
         self.page["ui"] = visit(ET.parse(path).getroot())
@@ -323,24 +610,25 @@ class Translator:
         return not self.in_listener
 
     def chain(self, n):
+        known_fields = self.states.keys() | self.field_types.keys() | self.pref_fields | self.decimal_formats.keys()
         if (isinstance(n, J.This) and self.activity_this(n.qualifier)
                 and n.selectors and isinstance(n.selectors[0], J.MemberReference)):
             first = n.selectors[0]
             if first.qualifier or first.selectors or first.prefix_operators or first.postfix_operators:
                 raise Unsupported("Activity field selector must be plain")
-            if first.member not in self.states and first.member not in self.field_types and first.member not in self.pref_fields:
+            if first.member not in known_fields:
                 raise Unsupported("Explicit Activity this cannot refer to a startup local")
             return n.selectors[0].member, list(n.selectors[1:])
         if isinstance(n, J.MemberReference) and n.qualifier in {None, "", "this"}:
             if self.in_listener and n.qualifier == "this":
                 raise Unsupported("Anonymous listener this is not the Activity")
-            if n.qualifier == "this" and n.member not in self.states and n.member not in self.field_types and n.member not in self.pref_fields:
+            if n.qualifier == "this" and n.member not in known_fields:
                 raise Unsupported("Explicit Activity this cannot refer to a startup local")
             return n.member, list(n.selectors or [])
         if isinstance(n, J.MethodInvocation) and n.qualifier:
             if self.in_listener and (n.qualifier == "this" or n.qualifier.startswith("this.")):
                 raise Unsupported("Anonymous listener this is not the Activity")
-            if n.qualifier.startswith("this.") and n.qualifier[5:] not in self.field_types and n.qualifier[5:] not in self.pref_fields:
+            if n.qualifier.startswith("this.") and n.qualifier[5:] not in known_fields:
                 raise Unsupported("Explicit Activity this cannot refer to a startup local")
             call = copy(n)
             call.qualifier = ""
@@ -476,7 +764,7 @@ class Translator:
 
     def _infer_expr_type(self, ir_expr):
         env = {
-            "locals": dict(self.local_scalars),
+            "locals": {**self.caller_local_types, **self.local_scalars},
             "stores": set(self.storage_stores),
             "arrays": self.ir.get("arrays", {}),
             "functions": {fn["name"]: fn for fn in self.ir.get("functions", [])},
@@ -554,11 +842,182 @@ class Translator:
         self._apply_intent_puts(params, list(node.selectors or []))
         return {"kind": "outgoing", "target": target, "params": params, "launched": False}
 
+    def _resolve_math_context_arg(self, node):
+        if (isinstance(node, J.MemberReference) and not node.selectors
+                and not node.prefix_operators and not node.postfix_operators
+                and node.member == "DECIMAL64" and node.qualifier in {"MathContext", "java.math.MathContext"}):
+            if node.qualifier == "java.math.MathContext" or self.resolves_type(J.ReferenceType(name="MathContext"), "java.math.MathContext"):
+                return 16
+        raise Unsupported("Only MathContext.DECIMAL64 is supported")
+
+    def _is_benign_stderr_log(self, stmt):
+        if not isinstance(stmt, J.StatementExpression) or not isinstance(stmt.expression, J.MethodInvocation):
+            return False
+        inv = stmt.expression
+        if (inv.qualifier in {"System.err", "System.out", "java.lang.System.err", "java.lang.System.out"}
+                and inv.member in {"println", "print"} and len(inv.arguments) == 1
+                and not inv.selectors and not inv.type_arguments and self.java_lang_name("System")):
+            return True
+        return False
+
+    def _eval_value_helper_body(self, method, widget_bindings, expr_bindings):
+        saved_wp = self.widget_params
+        saved_ep = self.expr_params
+        saved_scalars = self.local_scalars
+        saved_caller_types = self.caller_local_types
+        saved_listener = self.in_listener
+        saved_startup = getattr(self, "in_startup", False)
+        saved_allow_locals = self.allow_startup_locals
+        self.caller_local_types = {**saved_caller_types, **saved_scalars}
+        self.widget_params = dict(widget_bindings)
+        self.expr_params = dict(expr_bindings)
+        self.local_scalars = {}
+        self.in_listener = False
+        self.in_startup = False
+        self.allow_startup_locals = False
+        try:
+            body = list(method.body or [])
+            if len(body) == 1 and isinstance(body[0], J.ReturnStatement) and body[0].expression is not None:
+                return self.expr(body[0].expression)
+            if len(body) == 1 and isinstance(body[0], J.TryStatement):
+                ts = body[0]
+                if ts.resources or ts.finally_block is not None or len(ts.catches or []) != 1:
+                    raise Unsupported("Unsupported try statement in value helper: " + method.name)
+                caught = ts.catches[0]
+                cp = caught.parameter
+                ok_parse = (
+                    cp.types in (["ParseException"], ["java.text.ParseException"])
+                    and (cp.types == ["java.text.ParseException"] or self.resolves_type(J.ReferenceType(name="ParseException"), "java.text.ParseException"))
+                )
+                ok_exc = cp.types in (["Exception"], ["java.lang.Exception"]) and self.java_lang_name("Exception")
+                if (not (ok_parse or ok_exc) or cp.modifiers or cp.annotations):
+                    raise Unsupported("Unsupported catch type in value helper: " + method.name)
+                self.reject_variable_use(caught.block, cp.name)
+                if len(ts.block or []) != 1 or not isinstance(ts.block[0], J.ReturnStatement) or ts.block[0].expression is None:
+                    raise Unsupported("Try block in value helper must be a single return statement")
+                catch_stmts = [s for s in (caught.block or []) if not self._is_benign_stderr_log(s)]
+                if len(catch_stmts) != 1 or not isinstance(catch_stmts[0], J.ReturnStatement) or catch_stmts[0].expression is None:
+                    raise Unsupported("Catch block in value helper must end with a single return statement")
+                return {"kind": "try_expr", "try": self.expr(ts.block[0].expression), "catch": self.expr(catch_stmts[0].expression)}
+            raise Unsupported("Unsupported value helper body: " + method.name)
+        finally:
+            self.widget_params = saved_wp
+            self.expr_params = saved_ep
+            self.local_scalars = saved_scalars
+            self.caller_local_types = saved_caller_types
+            self.in_listener = saved_listener
+            self.in_startup = saved_startup
+            self.allow_startup_locals = saved_allow_locals
+
+    def _call_value_helper(self, method_name, call_args, *, owner_inner=None):
+        if owner_inner is not None:
+            inner_methods = {m.name: m for m in owner_inner.methods}
+            if method_name not in inner_methods:
+                raise Unsupported("Unknown inner helper method: " + method_name)
+            method = inner_methods[method_name]
+            if method.modifiers != {"private"} or method.return_type is None or method.throws or method.type_parameters:
+                raise Unsupported("Unsupported inner value helper: " + method_name)
+            stack_key = f"{owner_inner.name}.{method_name}"
+        else:
+            method = self.methods[method_name]
+            allowed_mod = (
+                method.modifiers == {"private"}
+                or (method.modifiers == {"public"} and method_name in self.listener_called_helpers and method_name not in RESERVED_LIFECYCLE_METHODS)
+            )
+            if not allowed_mod or method.return_type is None or method.throws or method.type_parameters or method.body is None:
+                raise Unsupported("Unsupported Activity value helper: " + method_name)
+            stack_key = method_name
+            self.used_methods.add(method_name)
+        if stack_key in self.helper_stack or len(self.helper_stack) >= 10:
+            raise Unsupported("Recursive value helper call: " + stack_key)
+        if len(call_args) != len(method.parameters):
+            raise Unsupported("Value helper argument count mismatch: " + method_name)
+        widget_bindings = {}
+        expr_bindings = {}
+        for param, arg in zip(method.parameters, call_args):
+            if param.varargs or param.annotations:
+                raise Unsupported("Unsupported value helper parameter")
+            if self.is_view_or_widget_type(param.type):
+                wid = self.resolve_widget_id_arg(arg)
+                if wid is None:
+                    raise Unsupported("Widget parameter requires a known widget reference")
+                widget_bindings[param.name] = wid
+            else:
+                st = self._scalar_local_type(param.type)
+                if st is None:
+                    raise Unsupported("Unsupported value helper parameter type")
+                expr_bindings[param.name] = self.expr(arg)
+        self.helper_stack.append(stack_key)
+        saved_inner = self.current_inner_class
+        self.current_inner_class = owner_inner
+        try:
+            return self._eval_value_helper_body(method, widget_bindings, expr_bindings)
+        finally:
+            self.current_inner_class = saved_inner
+            self.helper_stack.pop()
+
+    def _direct_value_call(self, n):
+        """Return (call_node, trailing_selectors, is_activity_outer) for an Activity/inner value helper call."""
+        if (isinstance(n, J.This) and self.activity_this(n.qualifier)
+                and not n.prefix_operators and not n.postfix_operators
+                and n.selectors and isinstance(n.selectors[0], J.MethodInvocation)):
+            c = n.selectors[0]
+            if c.qualifier in {None, ""} and c.member in self.methods:
+                return c, list(n.selectors[1:]), True
+        if isinstance(n, J.MethodInvocation) and n.qualifier in {None, "", "this"}:
+            if not (self.in_listener and n.qualifier == "this"):
+                if n.member in self.methods:
+                    return n, list(n.selectors or []), True
+            if self.current_inner_class is not None and any(m.name == n.member for m in self.current_inner_class.methods):
+                return n, list(n.selectors or []), False
+        return None, [], False
+
     def expr(self, n):
         if getattr(n, "postfix_operators", None):
             raise Unsupported("Side effects in expressions are unsupported")
         if isinstance(n, J.Cast):
             result = self.input_expression(n)
+        elif isinstance(n, J.TernaryExpression):
+            result = {
+                "kind": "ternary",
+                "condition": self.expr(n.condition),
+                "then": self.expr(n.if_true),
+                "else": self.expr(n.if_false),
+            }
+        elif isinstance(n, J.ClassCreator) and isinstance(n.type, J.ReferenceType) and self.type_name(n.type) in self.helpers:
+            hname = self.type_name(n.type)
+            helper = self.helpers[hname]
+            if not getattr(helper, "is_value_class", False) or n.body or n.qualifier or n.constructor_type_arguments:
+                raise Unsupported("Unsupported helper class instantiation: " + hname)
+            sels = list(n.selectors or [])
+            if not sels or not isinstance(sels[0], J.MethodInvocation) or sels[0].type_arguments:
+                raise Unsupported("Value helper instantiation must invoke a pure method")
+            if len(n.arguments) != len(helper.ctor_fields):
+                raise Unsupported("Value helper constructor argument count mismatch: " + hname)
+            ctor_args = [self.expr(a) for a in n.arguments]
+            call0 = sels[0]
+            method_def = helper.methods.get(call0.member)
+            if method_def is None or len(call0.arguments) != len(method_def.parameters):
+                raise Unsupported("Unknown value helper method or argument mismatch: " + call0.member)
+            mc_precisions = {}
+            extra_args = []
+            for idx, (p, a) in enumerate(zip(method_def.parameters, call0.arguments)):
+                if helper._resolves_type(p.type, "java.math.MathContext"):
+                    mc_precisions[idx] = self._resolve_math_context_arg(a)
+                else:
+                    extra_args.append(self.expr(a))
+            meta = helper.translate_method(call0.member, self.ir, mc_precisions=mc_precisions)
+            cur = {"kind": "call", "function": meta["ir_name"], "args": ctor_args + extra_args}
+            for sel in sels[1:]:
+                if not isinstance(sel, J.MethodInvocation) or sel.type_arguments:
+                    raise Unsupported("Unsupported selector after value helper call")
+                if sel.member == "doubleValue" and not sel.arguments:
+                    cur = {"kind": "bd_to_double", "expr": cur}
+                elif sel.member == "stripTrailingZeros" and not sel.arguments:
+                    cur = {"kind": "bd_strip_zeros", "expr": cur}
+                else:
+                    raise Unsupported("Unsupported selector on value helper result: " + sel.member)
+            result = cur
         elif isinstance(n, J.Literal):
             value = n.value
             if value == "null":
@@ -605,6 +1064,20 @@ class Translator:
                     or widgets(self.page)[source["id"]].get("input_filter") != "digits"):
                 raise Unsupported("Double.parseDouble requires a direct inputType=number digit input")
             result = {"kind": "parse_double", "expr": source}
+        elif (isinstance(n, J.MethodInvocation) and n.qualifier in {"Double", "java.lang.Double"}
+              and self.plain_call(n, "valueOf", 1) and self.java_lang_name("Double")):
+            arg_e = self.expr(n.arguments[0])
+            arg_t = self._infer_expr_type(arg_e)
+            if arg_t == "string":
+                result = {"kind": "parse_double_general", "expr": arg_e}
+            elif arg_t in {"int", "long", "double"}:
+                result = arg_e if arg_t == "double" else {"kind": "cast", "target_type": "double", "expr": arg_e}
+            else:
+                raise Unsupported("Unsupported Double.valueOf argument type: " + arg_t)
+        elif (isinstance(n, J.MethodInvocation) and n.qualifier in {"BigDecimal", "java.math.BigDecimal"}
+              and self.plain_call(n, "valueOf", 1)
+              and (n.qualifier == "java.math.BigDecimal" or self.resolves_type(J.ReferenceType(name="BigDecimal"), "java.math.BigDecimal"))):
+            result = {"kind": "bd_from_double", "expr": self.expr(n.arguments[0])}
         elif (getattr(self, "in_startup", False) and isinstance(n, J.MethodInvocation)
               and n.qualifier == self.startup_parameter and not n.selectors and not n.type_arguments):
             self.used_instance_state = True
@@ -621,7 +1094,7 @@ class Translator:
             else:
                 raise Unsupported("Unsupported Bundle read method: " + n.member)
         elif (isinstance(n, J.MethodInvocation) and not n.selectors and not n.type_arguments
-              and n.qualifier in self.helpers):
+              and n.qualifier in self.helpers and not getattr(self.helpers[n.qualifier], "is_value_class", False)):
             helper = self.helpers[n.qualifier]
             meta = helper.translate_method(n.member, self.ir)
             if len(n.arguments) != meta["total_params"]:
@@ -634,39 +1107,112 @@ class Translator:
                 else:
                     args.append(self.expr(arg))
             result = {"kind": "call", "function": meta["ir_name"], "args": args}
-        else:
-            intent_call = self._resolve_incoming_intent_call(n)
-            if intent_call is not None:
-                result = self._intent_extra_from_call(intent_call)
+        elif (isinstance(n, J.MethodInvocation) and n.qualifier in self.editable_params
+              and not n.selectors and not n.type_arguments):
+            wid = self.editable_params[n.qualifier]
+            if n.member == "length" and not n.arguments:
+                result = {"kind": "string_len", "expr": {"kind": "widget_text", "id": wid}}
+            elif n.member == "toString" and not n.arguments:
+                result = {"kind": "widget_text", "id": wid}
             else:
-                store, pcalls = self.resolve_prefs_source(n)
-                if store is not None:
-                    if len(pcalls) != 1:
-                        raise Unsupported("SharedPreferences read must be a single getter call")
-                    result = self._pref_get_from_call(store, pcalls[0])
-                elif (isinstance(n, J.MemberReference) and not n.selectors
-                      and n.qualifier in {None, "", self.activity_name} and n.member in self.constants):
-                    ct, cv = self.constants[n.member]
-                    result = {"kind": "long_literal", "value": cv} if ct == "long" else {"kind": "literal", "value": cv}
-                elif (isinstance(n, J.MemberReference) and not n.selectors
-                      and n.qualifier in {None, ""} and n.member in self.local_scalars):
-                    result = {"kind": "local", "name": n.member}
-                elif (isinstance(n, J.MemberReference) and not n.selectors
-                      and n.qualifier in self.local_arrays and n.member == "length"):
-                    result = {"kind": "literal", "value": len(self.local_arrays[n.qualifier])}
-                else:
-                    name, calls = self.chain(n)
-                    if not calls and name in self.states:
-                        result = {"kind": "state", "name": name}
-                    elif name in self.bindings or (self.allow_startup_locals and name in self.local_bindings):
-                        ident, wcalls = self.widget_receiver(n)
-                        if (widgets(self.page)[ident]["type"] == "picker" and len(wcalls) == 1
-                                and self.plain_call(wcalls[0], "getValue", 0) and wcalls[0].qualifier in {None, ""}):
-                            result = {"kind": "picker_value", "id": ident}
-                        else:
-                            result = self.input_expression(n)
+                raise Unsupported("Unsupported Editable method: " + n.member)
+        elif (isinstance(n, J.MethodInvocation) and not n.selectors and not n.type_arguments
+              and n.qualifier in (self.local_scalars.keys() | self.expr_params.keys())):
+            base_e = self.expr_params[n.qualifier] if n.qualifier in self.expr_params else {"kind": "local", "name": n.qualifier}
+            if n.member == "isEmpty" and not n.arguments:
+                result = {"kind": "string_is_empty", "expr": base_e}
+            elif n.member == "length" and not n.arguments:
+                result = {"kind": "string_len", "expr": base_e}
+            elif n.member == "equals" and len(n.arguments) == 1:
+                result = {"kind": "string_eq", "left": base_e, "right": self.expr(n.arguments[0])}
+            else:
+                raise Unsupported("Unsupported String local method: " + n.member)
+        else:
+            vcall, vsels, is_outer = self._direct_value_call(n)
+            if vcall is not None:
+                res = self._call_value_helper(vcall.member, vcall.arguments, owner_inner=None if is_outer else self.current_inner_class)
+                for sel in vsels:
+                    if isinstance(sel, J.MethodInvocation) and sel.member == "doubleValue" and not sel.arguments and not sel.type_arguments:
+                        if self._infer_expr_type(res) == "decimal":
+                            res = {"kind": "bd_to_double", "expr": res}
                     else:
-                        raise Unsupported("Unknown expression or call: " + name)
+                        raise Unsupported("Unsupported selector after value helper call")
+                result = res
+            else:
+                intent_call = self._resolve_incoming_intent_call(n)
+                if intent_call is not None:
+                    result = self._intent_extra_from_call(intent_call)
+                else:
+                    store, pcalls = self.resolve_prefs_source(n)
+                    if store is not None:
+                        if len(pcalls) != 1:
+                            raise Unsupported("SharedPreferences read must be a single getter call")
+                        result = self._pref_get_from_call(store, pcalls[0])
+                    elif (isinstance(n, J.MemberReference) and not n.selectors
+                          and n.qualifier in {None, "", self.activity_name} and n.member in self.constants):
+                        ct, cv = self.constants[n.member]
+                        result = {"kind": "long_literal", "value": cv} if ct == "long" else {"kind": "literal", "value": cv}
+                    elif (isinstance(n, J.MemberReference) and not n.selectors
+                          and n.qualifier in {None, ""} and n.member in self.expr_params):
+                        result = self.expr_params[n.member]
+                    elif (isinstance(n, J.MemberReference) and not n.selectors
+                          and n.qualifier in {None, ""} and n.member in self.local_scalars):
+                        result = {"kind": "local", "name": n.member}
+                    elif (isinstance(n, J.MemberReference) and not n.selectors
+                          and n.qualifier in self.local_arrays and n.member == "length"):
+                        result = {"kind": "literal", "value": len(self.local_arrays[n.qualifier])}
+                    else:
+                        name, calls = self.chain(n)
+                        if not calls and name in self.states and self.states[name] != "string_set":
+                            result = {"kind": "state", "name": name}
+                        elif name in self.states and self.states[name] == "string_set" and len(calls) == 1 and isinstance(calls[0], J.MethodInvocation):
+                            c = calls[0]
+                            if c.member == "isEmpty" and not c.arguments:
+                                result = {"kind": "set_is_empty", "set": name}
+                            elif c.member == "contains" and len(c.arguments) == 1:
+                                wid = self.resolve_widget_id_arg(c.arguments[0])
+                                elem = {"kind": "literal", "value": wid} if wid is not None else self.expr(c.arguments[0])
+                                result = {"kind": "set_contains", "set": name, "expr": elem}
+                            elif c.member == "containsAll" and len(c.arguments) == 1:
+                                other_name = self.field(c.arguments[0])
+                                if self.states.get(other_name) != "string_set":
+                                    raise Unsupported("Set.containsAll requires another string_set field")
+                                result = {"kind": "set_contains_all", "set": name, "other": other_name}
+                            else:
+                                raise Unsupported("Unsupported Set query method: " + c.member)
+                        elif name in self.decimal_formats and len(calls) >= 1 and isinstance(calls[0], J.MethodInvocation):
+                            df = self.decimal_formats[name]
+                            c = calls[0]
+                            if c.member == "format" and len(c.arguments) == 1 and len(calls) == 1:
+                                result = {
+                                    "kind": "decimal_format",
+                                    "expr": self.expr(c.arguments[0]),
+                                    "min_fraction_digits": df["min_fraction_digits"],
+                                    "max_fraction_digits": df["max_fraction_digits"],
+                                    "grouping": df["grouping"],
+                                }
+                            elif c.member == "parse" and len(c.arguments) == 1 and (len(calls) == 1 or (len(calls) == 2 and self.plain_call(calls[1], "doubleValue", 0))):
+                                result = {"kind": "decimal_parse", "expr": self.expr(c.arguments[0]), "grouping": df["grouping"]}
+                            else:
+                                raise Unsupported("Unsupported DecimalFormat call: " + c.member)
+                        elif name in self.widget_params or name in self.bindings or (self.allow_startup_locals and name in self.local_bindings):
+                            ident, wcalls = self.widget_receiver(n)
+                            if (len(wcalls) == 1 and self.plain_call(wcalls[0], "equals", 1) and wcalls[0].qualifier in {None, ""}):
+                                other_wid = self.resolve_widget_id_arg(wcalls[0].arguments[0])
+                                if other_wid is None:
+                                    raise Unsupported("Widget.equals requires another known widget reference")
+                                result = {
+                                    "kind": "string_eq",
+                                    "left": {"kind": "literal", "value": ident},
+                                    "right": {"kind": "literal", "value": other_wid},
+                                }
+                            elif (widgets(self.page)[ident]["type"] == "picker" and len(wcalls) == 1
+                                  and self.plain_call(wcalls[0], "getValue", 0) and wcalls[0].qualifier in {None, ""}):
+                                result = {"kind": "picker_value", "id": ident}
+                            else:
+                                result = self.input_expression(n)
+                        else:
+                            raise Unsupported("Unknown expression or call: " + name)
         for op in reversed(getattr(n, "prefix_operators", []) or []):
             result = {"kind": "unary", "operator": op, "operand": result}
         return result
@@ -691,6 +1237,14 @@ class Translator:
     def is_value_change_listener_type(self, reference):
         return self.is_nested_type(reference, "android.widget.NumberPicker", "OnValueChangeListener")
 
+    def _fresh_handler_name(self, prefix="hq_listener_"):
+        index = len(self.dynamic_handlers)
+        name = prefix + str(index)
+        while name in self.application_methods or name in self.dynamic_handlers:
+            index += 1
+            name = prefix + str(index)
+        return name
+
     def register_listener(self, ident, creator):
         control = widgets(self.page)[ident]
         if control["type"] != "button" or "on_click" in control:
@@ -701,6 +1255,16 @@ class Translator:
                 raise Unsupported("Activity listener registration requires the supported OnClickListener interface")
             control["on_click"] = "onClick"
             return
+        # Allow private zero-arg factory method returning new View.OnClickListener() { ... }
+        fcall = self.direct_activity_call(creator)
+        if fcall is not None and self.plain_call(fcall, fcall.member, 0) and fcall.member in self.methods:
+            fm = self.methods[fcall.member]
+            if (fm.modifiers == {"private"} and not fm.parameters and not fm.throws and not fm.type_parameters
+                    and fm.return_type is not None and self.is_listener_type(fm.return_type)
+                    and fm.body and len(fm.body) == 1 and isinstance(fm.body[0], J.ReturnStatement)
+                    and fm.body[0].expression is not None):
+                self.used_methods.add(fcall.member)
+                creator = fm.body[0].expression
         if (not isinstance(creator, J.ClassCreator) or creator.qualifier or creator.arguments
                 or creator.constructor_type_arguments or creator.prefix_operators or creator.postfix_operators
                 or creator.selectors or not self.is_listener_type(creator.type)
@@ -716,14 +1280,79 @@ class Translator:
         parameter = method.parameters[0].name
         if parameter in self.states or parameter in self.field_types or parameter in self.local_bindings or parameter == self.startup_parameter:
             raise Unsupported("Callback parameter shadowing requires symbol resolution")
-        self.reject_variable_use(method.body, parameter)
-        index = len(self.dynamic_handlers)
-        name = "hq_listener_" + str(index)
-        while name in self.application_methods or name in self.dynamic_handlers:
-            index += 1
-            name = "hq_listener_" + str(index)
-        self.dynamic_handlers[name] = ("click", method, None)
+        name = self._fresh_handler_name("hq_listener_")
+        self.dynamic_handlers[name] = ("click", method, {"widget_params": {parameter: ident}})
         control["on_click"] = name
+
+    def register_text_watcher(self, ident, creator, captured_widgets=None):
+        control = widgets(self.page)[ident]
+        if control["type"] not in {"text", "button", "input"} or "on_text_changed" in control:
+            raise Unsupported("TextWatcher requires an unbound TextView/EditText")
+        if (not isinstance(creator, J.ClassCreator) or creator.qualifier or creator.arguments
+                or creator.constructor_type_arguments or creator.prefix_operators or creator.postfix_operators
+                or creator.selectors or not self.is_text_watcher_type(creator.type)
+                or not creator.body or any(not isinstance(m, J.MethodDeclaration) for m in creator.body)):
+            raise Unsupported("Only a plain anonymous TextWatcher is supported")
+        by_name = {}
+        for m in creator.body:
+            if m.name in by_name or m.modifiers != {"public"} or m.return_type is not None or m.throws or m.type_parameters or m.body is None:
+                raise Unsupported("Unsupported TextWatcher method: " + m.name)
+            by_name[m.name] = m
+        if set(by_name) != {"beforeTextChanged", "onTextChanged", "afterTextChanged"}:
+            raise Unsupported("TextWatcher must implement beforeTextChanged, onTextChanged, and afterTextChanged")
+        if by_name["beforeTextChanged"].body or by_name["onTextChanged"].body:
+            raise Unsupported("Only empty beforeTextChanged/onTextChanged with afterTextChanged is supported")
+        after_m = by_name["afterTextChanged"]
+        if len(after_m.parameters) != 1 or after_m.parameters[0].varargs or not self.is_editable_type(after_m.parameters[0].type):
+            raise Unsupported("afterTextChanged must take a single Editable parameter")
+        ed_param = after_m.parameters[0].name
+        if ed_param in self.states or ed_param in self.field_types or ed_param in (captured_widgets or {}):
+            raise Unsupported("TextWatcher Editable parameter shadowing unsupported")
+        name = self._fresh_handler_name("hq_watcher_")
+        self.dynamic_handlers[name] = ("text_watcher", after_m, {
+            "widget_params": dict(captured_widgets or {}),
+            "editable_params": {ed_param: ident},
+        })
+        control["on_text_changed"] = name
+
+    def register_focus_listener(self, ident, listener_node):
+        control = widgets(self.page)[ident]
+        if control["type"] not in {"text", "button", "input"} or "on_focus_change" in control:
+            raise Unsupported("OnFocusChangeListener requires an unbound TextView/EditText")
+        inner_cls = None
+        if (isinstance(listener_node, J.MemberReference) and listener_node.qualifier in {None, ""}
+                and not listener_node.selectors and not listener_node.prefix_operators and not listener_node.postfix_operators
+                and listener_node.member in self.local_focus_listeners):
+            inner_cls = self.inner_focus_classes[self.local_focus_listeners[listener_node.member]]
+            method = next(m for m in inner_cls.methods if m.name == "onFocusChange")
+        elif (isinstance(listener_node, J.ClassCreator) and not listener_node.qualifier and not listener_node.arguments
+              and not listener_node.constructor_type_arguments and not listener_node.prefix_operators
+              and not listener_node.postfix_operators and not listener_node.selectors
+              and self.is_focus_listener_type(listener_node.type)
+              and listener_node.body and len(listener_node.body) == 1
+              and isinstance(listener_node.body[0], J.MethodDeclaration)):
+            method = listener_node.body[0]
+        else:
+            raise Unsupported("Only a validated inner or anonymous View.OnFocusChangeListener is supported")
+        if (method.name != "onFocusChange" or method.return_type is not None or method.modifiers != {"public"}
+                or method.type_parameters or method.throws or method.body is None
+                or len(method.parameters) != 2 or any(p.varargs for p in method.parameters)
+                or not self.resolves_type(method.parameters[0].type, "android.view.View")
+                or not (isinstance(method.parameters[1].type, J.BasicType) and method.parameters[1].type.name == "boolean" and not method.parameters[1].type.dimensions)):
+            raise Unsupported("Callback must be public void onFocusChange(View, boolean)")
+        view_p, focus_p = method.parameters[0].name, method.parameters[1].name
+        for p in (view_p, focus_p):
+            if p in self.states or p in self.field_types or p == self.startup_parameter:
+                raise Unsupported("OnFocusChangeListener parameter shadowing unsupported")
+        if view_p == focus_p:
+            raise Unsupported("Duplicate OnFocusChangeListener parameter names")
+        name = self._fresh_handler_name("hq_focus_")
+        self.dynamic_handlers[name] = ("focus", method, {
+            "widget_params": {view_p: ident},
+            "focus_param": focus_p,
+            "inner_cls": inner_cls,
+        })
+        control["on_focus_change"] = name
 
     def register_value_change_listener(self, ident, creator):
         control = widgets(self.page)[ident]
@@ -817,29 +1446,67 @@ class Translator:
                 return call
         return None
 
-    def expand_helper(self, call):
-        method = self.methods[call.member]
-        allowed_modifiers = (
-            method.modifiers == {"private"}
-            or (method.modifiers == {"public"} and call.member in self.listener_called_helpers and call.member not in RESERVED_LIFECYCLE_METHODS)
-        )
-        if (not self.plain_call(call, call.member, 0) or not allowed_modifiers
-                or method.return_type is not None or method.parameters or method.type_parameters
-                or method.throws or method.body is None):
-            raise Unsupported("Only private zero-argument void helpers (or listener-invoked JADX-promoted helpers) can be expanded")
-        if call.member in self.helper_stack or len(self.helper_stack) >= 10:
+    def _structure_helper_returns(self, ops):
+        """Rewrite guard `if (cond) { return_void } REST` into `if (cond) {} else { REST }` for safe helper inlining."""
+        out = []
+        i = 0
+        while i < len(ops):
+            cur = ops[i]
+            if (cur["op"] == "if" and cur.get("then") == [{"op": "return_void"}]
+                    and not cur.get("else")):
+                rest = self._structure_helper_returns(ops[i + 1:])
+                out.append({"op": "if", "condition": cur["condition"], "then": [], "else": rest})
+                return out
+            out.append(cur)
+            i += 1
+        return out
+
+    def expand_helper(self, call, *, owner_inner=None):
+        if owner_inner is not None:
+            inner_methods = {m.name: m for m in owner_inner.methods}
+            method = inner_methods[call.member]
+            allowed_modifiers = method.modifiers == {"private"}
+            stack_key = f"{owner_inner.name}.{call.member}"
+        else:
+            method = self.methods[call.member]
+            allowed_modifiers = (
+                method.modifiers == {"private"}
+                or (method.modifiers == {"public"} and call.member in self.listener_called_helpers and call.member not in RESERVED_LIFECYCLE_METHODS)
+            )
+            stack_key = call.member
+        if (call.selectors or call.type_arguments or call.prefix_operators or call.postfix_operators
+                or not allowed_modifiers or method.return_type is not None
+                or method.type_parameters or method.throws or method.body is None
+                or len(call.arguments) != len(method.parameters) or len(method.parameters) > 1):
+            raise Unsupported("Only private zero-argument or single-widget-argument void helpers (or listener-invoked JADX-promoted helpers) can be expanded")
+        new_widget_params = {}
+        if len(method.parameters) == 1:
+            param = method.parameters[0]
+            if param.varargs or param.annotations or not self.is_view_or_widget_type(param.type):
+                raise Unsupported("Only View/TextView/EditText widget parameters are supported in void helpers")
+            wid = self.resolve_widget_id_arg(call.arguments[0])
+            if wid is None:
+                raise Unsupported("Void helper widget argument must resolve to a known layout widget")
+            new_widget_params[param.name] = wid
+        if stack_key in self.helper_stack or len(self.helper_stack) >= 10:
             raise Unsupported("Recursive or deep helper calls are unsupported")
-        self.used_methods.add(call.member)
-        self.helper_stack.append(call.member)
+        if owner_inner is None:
+            self.used_methods.add(call.member)
+        self.helper_stack.append(stack_key)
         listener, locals_allowed, in_startup = self.in_listener, self.allow_startup_locals, getattr(self, "in_startup", False)
         saved_scalars, saved_prefs, saved_editors, saved_intents = self.local_scalars, self.local_prefs, self.local_editors, self.local_intents
-        self.in_listener, self.allow_startup_locals, self.in_startup = False, False, False
+        saved_wp, saved_ep, saved_edp, saved_inner = self.widget_params, self.expr_params, self.editable_params, self.current_inner_class
+        self.in_listener = owner_inner is not None
+        self.allow_startup_locals, self.in_startup = False, False
         self.local_scalars, self.local_prefs, self.local_editors, self.local_intents = {}, {}, {}, {}
+        self.widget_params, self.expr_params, self.editable_params = new_widget_params, {}, {}
+        self.current_inner_class = owner_inner
         try:
-            return self.statements(method.body)
+            return self._structure_helper_returns(self.statements(method.body))
         finally:
             self.in_listener, self.allow_startup_locals, self.in_startup = listener, locals_allowed, in_startup
             self.local_scalars, self.local_prefs, self.local_editors, self.local_intents = saved_scalars, saved_prefs, saved_editors, saved_intents
+            self.widget_params, self.expr_params, self.editable_params, self.current_inner_class = saved_wp, saved_ep, saved_edp, saved_inner
             self.helper_stack.pop()
 
     def reject_variable_use(self, statements, name):
@@ -898,8 +1565,9 @@ class Translator:
 
     def _check_name_free(self, name):
         if (name in self.states or name in self.field_types or name in self.pref_fields
+                or name in self.decimal_formats or name in self.local_focus_listeners
                 or name in self.local_bindings or name in self.local_prefs or name in self.local_editors
-                or name in self.local_intents
+                or name in self.local_intents or name in self.widget_params or name in self.editable_params
                 or name in self.local_resources or name in self.local_arrays or name in self.local_scalars
                 or name == getattr(self, "startup_parameter", None)):
             raise Unsupported("Invalid or shadowing local variable: " + name)
@@ -912,6 +1580,8 @@ class Translator:
         saved_resources = set(self.local_resources)
         saved_arrays = dict(self.local_arrays)
         saved_scalars = dict(self.local_scalars)
+        saved_widget_params = dict(self.widget_params)
+        saved_focus_listeners = dict(self.local_focus_listeners)
         owned_editors = []
         owned_intents = []
         try:
@@ -995,6 +1665,31 @@ class Translator:
                             operations.append({"op": "local_decl", "name": d.name, "type": scalar_t, "expr": self.expr(d.initializer)})
                             self.local_scalars[d.name] = scalar_t
                         continue
+                    if (startup and top_level and isinstance(statement.type, J.ReferenceType)
+                            and not statement.type.dimensions and not statement.type.arguments
+                            and self.type_name(statement.type) in self.inner_focus_classes):
+                        cls_name = self.type_name(statement.type)
+                        for d in statement.declarators:
+                            self._check_name_free(d.name)
+                            init = d.initializer
+                            if (d.dimensions or not isinstance(init, J.ClassCreator) or init.body
+                                    or init.arguments or init.selectors or init.qualifier
+                                    or not isinstance(init.type, J.ReferenceType)
+                                    or self.type_name(init.type) != cls_name):
+                                raise Unsupported("Inner focus listener local requires new " + cls_name + "()")
+                            self.local_focus_listeners[d.name] = cls_name
+                        continue
+                    if (not startup and self.is_view_or_widget_type(statement.type)
+                            and len(statement.declarators) == 1):
+                        d = statement.declarators[0]
+                        init = d.initializer
+                        if isinstance(init, J.Cast) and self.is_view_or_widget_type(init.type):
+                            init = init.expression
+                        wid = self.resolve_widget_id_arg(init)
+                        if wid is not None and not d.dimensions:
+                            self._check_name_free(d.name)
+                            self.widget_params[d.name] = wid
+                            continue
                     if not startup or not top_level:
                         raise Unsupported("Only top-level onCreate widget locals are supported")
                     declared = self.widget_type(statement.type)
@@ -1035,7 +1730,10 @@ class Translator:
                     })
                     continue
                 if isinstance(statement, J.ReturnStatement) and statement.expression is None:
-                    raise Unsupported("Early returns are unsupported")
+                    if startup:
+                        raise Unsupported("Early returns during onCreate are unsupported")
+                    operations.append({"op": "return_void"})
+                    continue
                 if not isinstance(statement, J.StatementExpression):
                     raise Unsupported("Unsupported Java statement: " + type(statement).__name__)
                 n = statement.expression
@@ -1051,6 +1749,11 @@ class Translator:
                         "kind": "binary", "operator": operator, "left": {"kind": "state", "name": field},
                         "right": self.expr(n.arguments[1])}})
                     self.used_methods.add(n.member)
+                    continue
+                if (self.current_inner_class is not None and isinstance(n, J.MethodInvocation)
+                        and n.qualifier in {None, "", "this"} and not n.selectors
+                        and any(m.name == n.member for m in self.current_inner_class.methods)):
+                    operations.extend(self.expand_helper(n, owner_inner=self.current_inner_class))
                     continue
                 call = self.direct_activity_call(n)
                 if call is not None and self.plain_call(call, "finish", 0):
@@ -1158,12 +1861,40 @@ class Translator:
                     name = self.field(n)
                     operations.append({"op": "assign", "target": name, "expr": {"kind": "binary", "operator": op, "left": {"kind": "state", "name": name}, "right": {"kind": "literal", "value": 1}}})
                     continue
+                # Set mutations on string_set Activity state (e.g. dirtyTextViews.add(tv))
+                try:
+                    sname, scalls = self.chain(n)
+                except Unsupported:
+                    sname, scalls = None, []
+                if sname is not None and self.states.get(sname) == "string_set" and len(scalls) == 1 and isinstance(scalls[0], J.MethodInvocation):
+                    sc = scalls[0]
+                    if sc.member in {"add", "remove"} and len(sc.arguments) == 1 and not sc.type_arguments:
+                        wid = self.resolve_widget_id_arg(sc.arguments[0])
+                        elem = {"kind": "literal", "value": wid} if wid is not None else self.expr(sc.arguments[0])
+                        operations.append({"op": "set_" + sc.member, "set": sname, "expr": elem})
+                        continue
+                    if sc.member == "clear" and not sc.arguments and not sc.type_arguments:
+                        operations.append({"op": "set_clear", "set": sname})
+                        continue
+                    raise Unsupported("Unsupported Set mutation: " + sc.member)
                 ident, calls = self.widget_receiver(n)
                 if (len(calls) == 1 and self.plain_call(calls[0], "setOnClickListener", 1)
                         and calls[0].qualifier in (None, "")):
                     if not startup or not top_level:
                         raise Unsupported("Listener registration must be top-level in onCreate")
                     self.register_listener(ident, calls[0].arguments[0])
+                    continue
+                if (len(calls) == 1 and self.plain_call(calls[0], "setOnFocusChangeListener", 1)
+                        and calls[0].qualifier in (None, "")):
+                    if not startup or not top_level:
+                        raise Unsupported("Focus listener registration must be top-level in onCreate")
+                    self.register_focus_listener(ident, calls[0].arguments[0])
+                    continue
+                if (len(calls) == 1 and self.plain_call(calls[0], "addTextChangedListener", 1)
+                        and calls[0].qualifier in (None, "")):
+                    if not startup or not top_level:
+                        raise Unsupported("TextWatcher registration must be top-level in onCreate")
+                    self.register_text_watcher(ident, calls[0].arguments[0])
                     continue
                 if (len(calls) == 1 and self.plain_call(calls[0], "setOnValueChangedListener", 1)
                         and calls[0].qualifier in (None, "")):
@@ -1204,6 +1935,14 @@ class Translator:
                         and calls[0].qualifier in (None, "") and widgets(self.page)[ident]["type"] == "picker"):
                     operations.append({"op": "set_picker", "target": ident, "expr": self.expr(calls[0].arguments[0])})
                     continue
+                if (len(calls) == 1 and self.plain_call(calls[0], "setEnabled", 1)
+                        and calls[0].qualifier in (None, "")):
+                    operations.append({"op": "set_enabled", "target": ident, "expr": self.expr(calls[0].arguments[0])})
+                    continue
+                if (len(calls) == 1 and self.plain_call(calls[0], "requestFocus", 0)
+                        and calls[0].qualifier in (None, "")):
+                    operations.append({"op": "request_focus", "target": ident})
+                    continue
                 if (len(calls) == 1 and self.plain_call(calls[0], "setText", 1)
                         and calls[0].qualifier in (None, "")):
                     operations.append({"op": "set_text", "target": ident, "expr": self.expr(calls[0].arguments[0])})
@@ -1223,22 +1962,88 @@ class Translator:
             self.local_resources = saved_resources
             self.local_arrays = saved_arrays
             self.local_scalars = saved_scalars
+            self.widget_params = saved_widget_params
+            self.local_focus_listeners = saved_focus_listeners
 
-    def _collect_listener_helper_calls(self, startup_body):
-        """Record Activity zero-arg calls made from anonymous listeners inside onCreate."""
-        for stmt in startup_body or []:
-            for _, node in stmt:
-                if isinstance(node, J.ClassCreator) and node.body:
-                    for item in node.body:
-                        if isinstance(item, J.MethodDeclaration) and item.body:
-                            for mstmt in item.body:
-                                for _, inner in mstmt:
-                                    if (isinstance(inner, J.This)
-                                            and inner.qualifier in {self.activity_name, self.activity_qualified}
-                                            and len(inner.selectors or []) == 1
-                                            and isinstance(inner.selectors[0], J.MethodInvocation)
-                                            and not inner.selectors[0].arguments):
-                                        self.listener_called_helpers.add(inner.selectors[0].member)
+    def _collect_listener_helper_calls(self, cls):
+        """Record Activity helper calls made from anonymous listeners and validated inner listener classes."""
+        def scan_stmts(stmts):
+            for stmt in stmts or []:
+                for _, inner in stmt:
+                    if (isinstance(inner, J.This)
+                            and inner.qualifier in {self.activity_name, self.activity_qualified}
+                            and inner.selectors
+                            and isinstance(inner.selectors[0], J.MethodInvocation)
+                            and len(inner.selectors[0].arguments) <= 1):
+                        self.listener_called_helpers.add(inner.selectors[0].member)
+
+        for method in cls.methods:
+            for stmt in method.body or []:
+                for _, node in stmt:
+                    if isinstance(node, J.ClassCreator) and node.body:
+                        for item in node.body:
+                            if isinstance(item, J.MethodDeclaration) and item.body:
+                                scan_stmts(item.body)
+        for inner_cls in self.inner_focus_classes.values():
+            for item in inner_cls.methods:
+                scan_stmts(item.body)
+
+    def _validate_inner_focus_class(self, inner):
+        if ("private" not in inner.modifiers or inner.extends or not inner.implements
+                or len(inner.implements) != 1 or not self.is_focus_listener_type(inner.implements[0])):
+            raise Unsupported("Only private nested View.OnFocusChangeListener classes are supported: " + inner.name)
+        if inner.fields or any(not isinstance(it, (J.ConstructorDeclaration, J.MethodDeclaration)) for it in inner.body):
+            raise Unsupported("Nested focus listener class must not declare fields or nested types: " + inner.name)
+        for ctor in inner.constructors:
+            if ctor.parameters or ctor.throws or ctor.type_parameters or ctor.body:
+                raise Unsupported("Nested focus listener constructor must be empty zero-arg: " + inner.name)
+        names = [m.name for m in inner.methods]
+        if len(names) != len(set(names)) or "onFocusChange" not in names:
+            raise Unsupported("Nested focus listener requires unique methods including onFocusChange: " + inner.name)
+        for m in inner.methods:
+            if m.throws or m.type_parameters or "synchronized" in m.modifiers or "native" in m.modifiers or m.body is None:
+                raise Unsupported("Unsupported method in nested focus listener: " + m.name)
+            if m.name != "onFocusChange" and m.modifiers != {"private"}:
+                raise Unsupported("Helper methods in nested focus listener must be private: " + m.name)
+
+    def _apply_activity_constructor(self, ctor):
+        if ctor.parameters or ctor.throws or ctor.type_parameters or ctor.body is None:
+            raise Unsupported("Only a plain zero-arg Activity constructor is supported")
+        for stmt in ctor.body:
+            if not isinstance(stmt, J.StatementExpression):
+                raise Unsupported("Unsupported statement in Activity constructor")
+            n = stmt.expression
+            if isinstance(n, J.Assignment) and n.type == "=":
+                target = self.field(n.expressionl)
+                if (target in self.field_types and isinstance(n.value, J.Literal) and n.value.value == "null"
+                        and not n.value.prefix_operators and not n.value.postfix_operators):
+                    continue
+                raise Unsupported("Activity constructor assignment may only initialize widget fields to null")
+            fname, calls = self.chain(n)
+            if fname in self.decimal_formats and len(calls) == 1 and isinstance(calls[0], J.MethodInvocation):
+                c = calls[0]
+                df = self.decimal_formats[fname]
+                if c.member == "setMinimumFractionDigits" and len(c.arguments) == 1:
+                    val = self.const_int(c.arguments[0])
+                    if not 0 <= val <= 12:
+                        raise Unsupported("DecimalFormat minimum fraction digits out of range")
+                    df["min_fraction_digits"] = val
+                    if df["max_fraction_digits"] < val:
+                        df["max_fraction_digits"] = val
+                    continue
+                if c.member == "setMaximumFractionDigits" and len(c.arguments) == 1:
+                    val = self.const_int(c.arguments[0])
+                    if not 0 <= val <= 12:
+                        raise Unsupported("DecimalFormat maximum fraction digits out of range")
+                    df["max_fraction_digits"] = val
+                    continue
+                if c.member == "setGroupingUsed" and len(c.arguments) == 1:
+                    bt, bv = parse_scalar_literal(c.arguments[0])
+                    if bt != "bool":
+                        raise Unsupported("setGroupingUsed requires bool literal")
+                    df["grouping"] = bv
+                    continue
+            raise Unsupported("Unsupported statement in Activity constructor")
 
     def _check_first_unconditional_super(self, statements, method_name, expected_param=None):
         flattened = []
@@ -1311,8 +2116,14 @@ class Translator:
             if len(cls.implements) != 1 or not self.is_listener_type(cls.implements[0]):
                 raise Unsupported("Only the bounded View.OnClickListener interface is supported")
             self.implements_click_listener = True
-        if any(not isinstance(item, (J.FieldDeclaration, J.MethodDeclaration)) for item in cls.body):
-            raise Unsupported("Initializers, constructors and nested classes require analysis")
+        if any(not isinstance(item, (J.FieldDeclaration, J.MethodDeclaration, J.ConstructorDeclaration, J.ClassDeclaration)) for item in cls.body):
+            raise Unsupported("Initializers and unsupported members require analysis")
+        for item in cls.body:
+            if isinstance(item, J.ClassDeclaration):
+                self._validate_inner_focus_class(item)
+                if item.name in self.inner_focus_classes:
+                    raise Unsupported("Duplicate nested class: " + item.name)
+                self.inner_focus_classes[item.name] = item
         for field in cls.fields:
             if "static" in field.modifiers:
                 if "final" not in field.modifiers or field.type.dimensions or any(d.dimensions for d in field.declarators):
@@ -1329,6 +2140,20 @@ class Translator:
                     raise Unsupported("SharedPreferences field initializers require lifecycle analysis")
                 for d in field.declarators:
                     self.pref_fields.add(d.name)
+                continue
+            if self.is_widget_or_string_set_type(field.type):
+                for d in field.declarators:
+                    if d.initializer is None or not self.is_hashset_creator(d.initializer):
+                        raise Unsupported("Set field must be initialized with new HashSet()")
+                    self.states[d.name] = "string_set"
+                    self.page["state"].append({"name": d.name, "type": "string_set", "initial": []})
+                continue
+            if self.is_decimal_format_type(field.type):
+                for d in field.declarators:
+                    if d.initializer is None or not self.is_decimal_format_get_instance(d.initializer):
+                        raise Unsupported("DecimalFormat field must use DecimalFormat.getInstance()")
+                    self.decimal_formats[d.name] = {"min_fraction_digits": 0, "max_fraction_digits": 3, "grouping": True}
+                    self.used_locale_decimal_format = True
                 continue
             typ = field.type.name if isinstance(field.type, (J.BasicType, J.ReferenceType)) else ""
             if typ in {"int", "String", "boolean"}:
@@ -1355,8 +2180,10 @@ class Translator:
                 wtyp = self.widget_type(field.type)
                 for d in field.declarators:
                     self.field_types[d.name] = wtyp
-        if cls.constructors:
-            raise Unsupported("Explicit constructors unsupported")
+        if len(cls.constructors) > 1:
+            raise Unsupported("Multiple explicit Activity constructors unsupported")
+        if len(cls.constructors) == 1:
+            self._apply_activity_constructor(cls.constructors[0])
         methods = {m.name: m for m in cls.methods}
         self.application_methods = set(methods)
         if len(methods) != len(cls.methods):
@@ -1378,12 +2205,25 @@ class Translator:
         if self.startup_parameter in self.states or self.startup_parameter in self.field_types or self.startup_parameter in self.pref_fields:
             raise Unsupported("Startup parameter shadowing requires symbol resolution")
         self._check_first_unconditional_super(startup.body, "onCreate", self.startup_parameter)
-        self._collect_listener_helper_calls(startup.body)
+        self._collect_listener_helper_calls(cls)
         self.allow_startup_locals = True
         self.in_startup = True
         self.page["on_start"] = self.statements(startup.body, startup=True)
         self.in_startup = False
         self.allow_startup_locals = False
+
+        if "onCreateOptionsMenu" in methods:
+            om = methods["onCreateOptionsMenu"]
+            if (om.modifiers == {"public"} and isinstance(om.return_type, J.BasicType) and om.return_type.name == "boolean"
+                    and len(om.parameters) == 1 and not om.parameters[0].varargs
+                    and self.resolves_type(om.parameters[0].type, "android.view.Menu")
+                    and not om.throws and not om.type_parameters
+                    and om.body and len(om.body) == 1
+                    and isinstance(om.body[0], J.ReturnStatement)
+                    and isinstance(om.body[0].expression, J.Literal)
+                    and om.body[0].expression.value in {"true", "false"}):
+                methods.pop("onCreateOptionsMenu")
+                self.used_empty_options_menu = True
 
         if "onResume" in methods:
             resume = methods.pop("onResume")
@@ -1409,10 +2249,9 @@ class Translator:
 
         def callbacks(node):
             out = set()
-            if "on_click" in node:
-                out.add(node["on_click"])
-            if "on_change" in node:
-                out.add(node["on_change"])
+            for key in ("on_click", "on_change", "on_text_changed", "on_focus_change"):
+                if key in node:
+                    out.add(node[key])
             for child in node.get("children", []):
                 out |= callbacks(child)
             return out
@@ -1435,14 +2274,33 @@ class Translator:
             self.page["handlers"].append({"name": name, "operations": self.statements(method.body)})
         self.in_listener = True
         self.allow_startup_locals = True
-        for name, (hkind, method, param_name) in self.dynamic_handlers.items():
+        for name, (hkind, method, meta) in self.dynamic_handlers.items():
             if hkind == "picker":
-                self.local_scalars = {param_name: "int"}
+                self.local_scalars = {meta: "int"}
                 ops = self.statements(method.body)
                 self.local_scalars = {}
-                self.page["handlers"].append({"name": name, "param": param_name, "param_type": "int", "operations": ops})
+                self.page["handlers"].append({"name": name, "param": meta, "param_type": "int", "operations": ops})
+            elif hkind == "text_watcher":
+                self.widget_params = dict(meta["widget_params"])
+                self.editable_params = dict(meta["editable_params"])
+                ops = self.statements(method.body)
+                self.widget_params = {}
+                self.editable_params = {}
+                self.page["handlers"].append({"name": name, "operations": ops})
+            elif hkind == "focus":
+                self.widget_params = dict(meta["widget_params"])
+                self.local_scalars = {meta["focus_param"]: "bool"}
+                self.current_inner_class = meta["inner_cls"]
+                ops = self.statements(method.body)
+                self.widget_params = {}
+                self.local_scalars = {}
+                self.current_inner_class = None
+                self.page["handlers"].append({"name": name, "param": meta["focus_param"], "param_type": "bool", "operations": ops})
             else:
-                self.page["handlers"].append({"name": name, "operations": self.statements(method.body)})
+                self.widget_params = dict(meta["widget_params"]) if isinstance(meta, dict) else {}
+                ops = self.statements(method.body)
+                self.widget_params = {}
+                self.page["handlers"].append({"name": name, "operations": ops})
         self.in_listener = False
         self.allow_startup_locals = False
         if set(methods) != required | self.used_methods:
@@ -1458,10 +2316,15 @@ class Translator:
                 "INTENT_STRING_EXTRA_EMPTY_DEFAULT",
                 "Intent.getStringExtra() defaults to empty string \"\" when a key is absent rather than Java null.",
             )
-        if any(h.used_locale_format for h in self.helpers.values()):
+        if self.used_empty_options_menu:
+            self._warn_once(
+                "EMPTY_OPTIONS_MENU_IGNORED",
+                "Recognized empty no-op onCreateOptionsMenu(Menu) returning a boolean literal without menu inflation.",
+            )
+        if self.used_locale_decimal_format or any(h.used_locale_format for h in self.helpers.values()):
             self._warn_once(
                 "LOCALE_US_DECIMAL_FORMAT",
-                "Bounded String.format(\"%.Nf\", double) uses dot-decimal US formatting; locale-specific decimal separators are not migrated.",
+                "Bounded String.format(\"%.Nf\", double) / DecimalFormat.getInstance() uses US dot-decimal and comma-grouping formatting; locale-specific separators are not migrated.",
             )
 
 
@@ -1599,7 +2462,7 @@ def analyze_decoded(decoded, sha="test-only"):
                 validate_build_config(java_text, package)
                 continue
             if f.parent.resolve() in activity_dirs:
-                helper = PureStaticHelper(java_text, entry_pkg, package, ids, strings)
+                helper = load_helper_class(java_text, entry_pkg, package, ids, strings)
                 if helper.name in helpers:
                     raise Unsupported("Duplicate helper class: " + helper.name)
                 helpers[helper.name] = helper
@@ -1632,7 +2495,8 @@ def analyze_decoded(decoded, sha="test-only"):
                 ir[k] = entry_page_ir[k]
 
         for helper in helpers.values():
-            if not helper.used_methods or set(helper.methods) != helper.used_methods:
+            required_helper_methods = set(helper.methods) - getattr(helper, "optional_methods", set())
+            if not helper.used_methods or required_helper_methods != helper.used_methods:
                 raise Unsupported("Unreferenced helper class or methods require analysis: " + helper.name)
 
         ir["status"] = "supported"
