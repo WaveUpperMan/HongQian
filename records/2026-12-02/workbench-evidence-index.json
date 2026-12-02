@@ -1,0 +1,265 @@
+{
+  "date": "2026-12-02",
+  "scope": "Local APK workbench; separate SHA-bound compilation, installation and visible-window checks",
+  "url": "http://127.0.0.1:8767/",
+  "runs": {
+    "nd_filter_10": {
+      "id": "10930b67ad164482b6202b03a76cd322",
+      "apk": "org.kaziprst.android.ndfilter_1.apk",
+      "apk_sha256": "741416710eef221e7ebfb07064ee876a810730eb71815bf7070ad106893a6bd0",
+      "package": "org.kaziprst.android.ndfilter",
+      "stages": {
+        "inspect": "passed",
+        "convert": "passed",
+        "build": "passed",
+        "install": "passed",
+        "launch": "passed"
+      },
+      "diagnostics": [
+        {
+          "severity": "warning",
+          "code": "INSTANCE_STATE_COLD_START_ONLY",
+          "message": "Recognized bounded Bundle onSaveInstanceState/savedInstanceState handling; HarmonyOS runtime executes cold-start SharedPreferences persistence in aboutToAppear and does not verify Android configuration-change Bundle restoration."
+        },
+        {
+          "severity": "warning",
+          "code": "LOCALE_US_DECIMAL_FORMAT",
+          "message": "Bounded String.format(\"%.Nf\", double) / DecimalFormat.getInstance() uses US dot-decimal and comma-grouping formatting; locale-specific separators are not migrated."
+        },
+        {
+          "severity": "warning",
+          "code": "DEFAULT_RESOURCE_CONFIG_ONLY",
+          "message": "Only default portrait layout and default res/values resources are migrated; alternate resource configurations ignored: layout-land, values-sr"
+        },
+        {
+          "severity": "warning",
+          "code": "COSMETIC_LAYOUT_ONLY",
+          "message": "Basic component structure is generated; pixel layout, theme, keyboard and accessibility fidelity are not verified."
+        }
+      ],
+      "record": {
+        "path": "D:\\HarmonyTools\\workbench\\runs-20261202\\10930b67ad164482b6202b03a76cd322\\run.json",
+        "sha256": "86bd3293dd7e4c314ed00f43572260158f21af51e483d4a77a7c416d7bd798b6",
+        "bytes": 3474
+      },
+      "events": {
+        "path": "D:\\HarmonyTools\\workbench\\runs-20261202\\10930b67ad164482b6202b03a76cd322\\events.jsonl",
+        "sha256": "82814930aec05cce429f71034a49672c653379f1cf86557fd371236eb2e64402",
+        "bytes": 2942
+      },
+      "project_zip": {
+        "path": "D:\\HarmonyTools\\workbench\\runs-20261202\\10930b67ad164482b6202b03a76cd322\\analyze-a319bb92420d\\harmony-project.zip",
+        "sha256": "378a57e07e0c9dddf2927c6443eac49f79abce2a67e784813717531edce4ebf2",
+        "bytes": 12987,
+        "http_download_verified": true
+      },
+      "hap": {
+        "path": "D:\\HarmonyTools\\workbench\\runs-20261202\\10930b67ad164482b6202b03a76cd322\\build-e62627cdabbb\\harmony\\build-evidence\\20261202T080443Z-67111da3\\entry-default-unsigned.hap",
+        "sha256": "4fe70b9db4a5b9489b249929e9de28ee5a33d1bc3578399635d64a20f2793a66",
+        "bytes": 70249,
+        "http_download_verified": true
+      },
+      "build_record": {
+        "path": "D:\\HarmonyTools\\workbench\\runs-20261202\\10930b67ad164482b6202b03a76cd322\\build-e62627cdabbb\\harmony\\build-evidence\\20261202T080443Z-67111da3\\build-result.json",
+        "sha256": "3b94cc8af2137e70b388165194bb52278910d8572e87dd57dc754433b419af41",
+        "bytes": 6799
+      },
+      "launch": {
+        "path": "D:\\HarmonyTools\\workbench\\runs-20261202\\10930b67ad164482b6202b03a76cd322\\launch-2c71975a9885\\launch.json",
+        "sha256": "c6fdc0fb8f5fb00ce5f074c23ff04785e4bcf4afcae5ac6b35757e676c0447be",
+        "target": "127.0.0.1:10001",
+        "bundle": "org.hongqian.migrated.p741416710eef",
+        "source_apk_sha256": "741416710eef221e7ebfb07064ee876a810730eb71815bf7070ad106893a6bd0",
+        "hap_sha256": "4fe70b9db4a5b9489b249929e9de28ee5a33d1bc3578399635d64a20f2793a66",
+        "layout": "D:\\HarmonyTools\\workbench\\runs-20261202\\10930b67ad164482b6202b03a76cd322\\launch-2c71975a9885\\e7cb01b7baf8-0005-launch.json",
+        "layout_sha256": "889a0cf45a4f90140dedfaed67ed3ab39d479b3ba1e49c1be7fdb47417c6a9ab",
+        "screenshot": {
+          "path": "D:\\HarmonyTools\\workbench\\runs-20261202\\10930b67ad164482b6202b03a76cd322\\launch-2c71975a9885\\e7cb01b7baf8-0007-launch.png",
+          "width": 1320,
+          "height": 2232,
+          "bytes": 137104,
+          "sha256": "5f5b6cd1cad9ecac0bc7a6e6015595195d327731078375f4a5fd33af9a6f588a"
+        },
+        "verified_at": "2026-12-02T08:05:34.844164+00:00",
+        "scope": "emulator_window_visible",
+        "behavior": "not_run",
+        "physical_device": "not_run",
+        "signing": "not_run"
+      }
+    },
+    "rule_of_three_101": {
+      "id": "a6b37012ef5641a08c3ddf4a17f79100",
+      "apk": "de.steinpfeffer.rdt_1.apk",
+      "apk_sha256": "b24ceb8f12ab00ba125a565cc01368f8f973035d019fedab50c97b15f2709629",
+      "package": "de.steinpfeffer.rdt",
+      "stages": {
+        "inspect": "passed",
+        "convert": "passed",
+        "build": "passed",
+        "install": "passed",
+        "launch": "passed"
+      },
+      "diagnostics": [
+        {
+          "severity": "warning",
+          "code": "EMPTY_OPTIONS_MENU_IGNORED",
+          "message": "Recognized empty no-op onCreateOptionsMenu(Menu) returning a boolean literal without menu inflation."
+        },
+        {
+          "severity": "warning",
+          "code": "LOCALE_US_DECIMAL_FORMAT",
+          "message": "Bounded String.format(\"%.Nf\", double) / DecimalFormat.getInstance() uses US dot-decimal and comma-grouping formatting; locale-specific separators are not migrated."
+        },
+        {
+          "severity": "warning",
+          "code": "DEFAULT_RESOURCE_CONFIG_ONLY",
+          "message": "Only default portrait layout and default res/values resources are migrated; alternate resource configurations ignored: values-de"
+        },
+        {
+          "severity": "warning",
+          "code": "COSMETIC_LAYOUT_ONLY",
+          "message": "Basic component structure is generated; pixel layout, theme, keyboard and accessibility fidelity are not verified."
+        }
+      ],
+      "record": {
+        "path": "D:\\HarmonyTools\\workbench\\runs-20261202\\a6b37012ef5641a08c3ddf4a17f79100\\run.json",
+        "sha256": "901f7199efada53e5bb5f080cadd7445c0e198305d402a57e6d7f2026fb0ae1b",
+        "bytes": 3309
+      },
+      "events": {
+        "path": "D:\\HarmonyTools\\workbench\\runs-20261202\\a6b37012ef5641a08c3ddf4a17f79100\\events.jsonl",
+        "sha256": "5a29ca36c6da8c6cab656e840e0f2d1a8998df0bacc0b0cd080bed3c3a46a50a",
+        "bytes": 2942
+      },
+      "project_zip": {
+        "path": "D:\\HarmonyTools\\workbench\\runs-20261202\\a6b37012ef5641a08c3ddf4a17f79100\\analyze-b209df6c26c6\\harmony-project.zip",
+        "sha256": "7e07612948b1d316452417e1e87f12f7a92ac1570f7e518f5305d18921877427",
+        "bytes": 13617,
+        "http_download_verified": true
+      },
+      "hap": {
+        "path": "D:\\HarmonyTools\\workbench\\runs-20261202\\a6b37012ef5641a08c3ddf4a17f79100\\build-d95db53915cf\\harmony\\build-evidence\\20261202T081022Z-84cc3d74\\entry-default-unsigned.hap",
+        "sha256": "e48ad5c30ad7fcabcbd5905a33198166df34af02158c21a7bca4007f456d56d0",
+        "bytes": 125562,
+        "http_download_verified": true
+      },
+      "build_record": {
+        "path": "D:\\HarmonyTools\\workbench\\runs-20261202\\a6b37012ef5641a08c3ddf4a17f79100\\build-d95db53915cf\\harmony\\build-evidence\\20261202T081022Z-84cc3d74\\build-result.json",
+        "sha256": "c1cf8263f3098dec2ed0be3eaa676d2a8d485ccaa8f984b67460bd36069a79bb",
+        "bytes": 6800
+      },
+      "launch": {
+        "path": "D:\\HarmonyTools\\workbench\\runs-20261202\\a6b37012ef5641a08c3ddf4a17f79100\\launch-8a6978e01655\\launch.json",
+        "sha256": "9abc27ae349aa963e631392735ffe0c2e3b6006dc261cad3fecbe7d671cbd9bf",
+        "target": "127.0.0.1:10001",
+        "bundle": "org.hongqian.migrated.pb24ceb8f12ab",
+        "source_apk_sha256": "b24ceb8f12ab00ba125a565cc01368f8f973035d019fedab50c97b15f2709629",
+        "hap_sha256": "e48ad5c30ad7fcabcbd5905a33198166df34af02158c21a7bca4007f456d56d0",
+        "layout": "D:\\HarmonyTools\\workbench\\runs-20261202\\a6b37012ef5641a08c3ddf4a17f79100\\launch-8a6978e01655\\5e5b7426dbd4-0007-launch.json",
+        "layout_sha256": "b4e57e8b68703ccb67ff47346fded3d7fdd22405024518c9eef2fd251944b74e",
+        "screenshot": {
+          "path": "D:\\HarmonyTools\\workbench\\runs-20261202\\a6b37012ef5641a08c3ddf4a17f79100\\launch-8a6978e01655\\5e5b7426dbd4-0009-launch.png",
+          "width": 1320,
+          "height": 2232,
+          "bytes": 114575,
+          "sha256": "c54f20ec5f523b07ca61caf4940a854e075d40356af49b6d3821e56f384ccbc6"
+        },
+        "verified_at": "2026-12-02T08:11:25.954570+00:00",
+        "scope": "emulator_window_visible",
+        "behavior": "not_run",
+        "physical_device": "not_run",
+        "signing": "not_run"
+      }
+    },
+    "multipage_ledger": {
+      "id": "bb527e3be0ef41c9a1df62225645a594",
+      "apk": "multipage-ledger.apk",
+      "apk_sha256": "b9810e13a45131e196a7261257cd67f604479234daa8790b26ec01fd6790e1e2",
+      "package": "org.hongqian.fixture.multipageledger",
+      "stages": {
+        "inspect": "passed",
+        "convert": "passed",
+        "build": "passed",
+        "install": "passed",
+        "launch": "passed"
+      },
+      "diagnostics": [
+        {
+          "severity": "warning",
+          "code": "INTENT_STRING_EXTRA_EMPTY_DEFAULT",
+          "message": "Intent.getStringExtra() defaults to empty string \"\" when a key is absent rather than Java null."
+        },
+        {
+          "severity": "warning",
+          "code": "COSMETIC_LAYOUT_ONLY",
+          "message": "Basic component structure is generated; pixel layout, theme, keyboard and accessibility fidelity are not verified."
+        }
+      ],
+      "record": {
+        "path": "D:\\HarmonyTools\\workbench\\runs-20261202\\bb527e3be0ef41c9a1df62225645a594\\run.json",
+        "sha256": "209938ab3fa0b5ba38f4d80e291213bbcbdb8f3e13bcd5903760ce3a1c788378",
+        "bytes": 2810
+      },
+      "events": {
+        "path": "D:\\HarmonyTools\\workbench\\runs-20261202\\bb527e3be0ef41c9a1df62225645a594\\events.jsonl",
+        "sha256": "493cf94b05f2de6232c74b7bd24a65d24cd862fc8e55f59efd32551a2efa434d",
+        "bytes": 2942
+      },
+      "project_zip": {
+        "path": "D:\\HarmonyTools\\workbench\\runs-20261202\\bb527e3be0ef41c9a1df62225645a594\\analyze-ebcd80caedf7\\harmony-project.zip",
+        "sha256": "ff3f8ab4c589eeef75c796e69770d49eff78cb14e1b2f0fdadbfc4acde9de9e5",
+        "bytes": 11539,
+        "http_download_verified": true
+      },
+      "hap": {
+        "path": "D:\\HarmonyTools\\workbench\\runs-20261202\\bb527e3be0ef41c9a1df62225645a594\\build-bbd11b8530f9\\harmony\\build-evidence\\20261202T081307Z-173f37e0\\entry-default-unsigned.hap",
+        "sha256": "b4e6c29b0746ac9fa1d0a00d76f1968dfc74afa69a6a71dac17e3c5a15de4967",
+        "bytes": 57612,
+        "http_download_verified": true
+      },
+      "build_record": {
+        "path": "D:\\HarmonyTools\\workbench\\runs-20261202\\bb527e3be0ef41c9a1df62225645a594\\build-bbd11b8530f9\\harmony\\build-evidence\\20261202T081307Z-173f37e0\\build-result.json",
+        "sha256": "fefe9910ff40bc3b77d181d85d2f108e7a83d3f0ad8487f11d70427fe43a844f",
+        "bytes": 7043
+      },
+      "launch": {
+        "path": "D:\\HarmonyTools\\workbench\\runs-20261202\\bb527e3be0ef41c9a1df62225645a594\\launch-5d83de48bff3\\launch.json",
+        "sha256": "45912e3b40952fc0823d38ea33aa97732bfbd01c411025bf41232fe7db769fc1",
+        "target": "127.0.0.1:10001",
+        "bundle": "org.hongqian.migrated.pb9810e13a451",
+        "source_apk_sha256": "b9810e13a45131e196a7261257cd67f604479234daa8790b26ec01fd6790e1e2",
+        "hap_sha256": "b4e6c29b0746ac9fa1d0a00d76f1968dfc74afa69a6a71dac17e3c5a15de4967",
+        "layout": "D:\\HarmonyTools\\workbench\\runs-20261202\\bb527e3be0ef41c9a1df62225645a594\\launch-5d83de48bff3\\272423320ec3-0005-launch.json",
+        "layout_sha256": "7ff33193abdd5e09116b55bab665966b0853fe801db60abbf4710ab065bf9900",
+        "screenshot": {
+          "path": "D:\\HarmonyTools\\workbench\\runs-20261202\\bb527e3be0ef41c9a1df62225645a594\\launch-5d83de48bff3\\272423320ec3-0007-launch.png",
+          "width": 1320,
+          "height": 2232,
+          "bytes": 95987,
+          "sha256": "64b2d7162fa5c697ccf6a2e9087d1ff2179cd35aa50a7d77179b4b111f6a8fe8"
+        },
+        "verified_at": "2026-12-02T08:14:04.222247+00:00",
+        "scope": "emulator_window_visible",
+        "behavior": "not_run",
+        "physical_device": "not_run",
+        "signing": "not_run"
+      }
+    }
+  },
+  "physical_device": "not_run",
+  "signing": "not_run",
+  "behavior": "not_run",
+  "separate_behavior_evidence": {
+    "nd_filter_10": "records/2026-12-02/evidence-index.json",
+    "multipage_ledger": "records/2026-12-02/multipage-evidence-index.json",
+    "rule_of_three_101": "records/2026-12-02/rdt-evidence-index.json"
+  },
+  "host_verified_browser_screenshot": {
+    "path": "artifacts\\workbench-20261202\\audit-v2\\browser-final.png",
+    "width": 1024,
+    "height": 720,
+    "bytes": 137333,
+    "sha256": "2c89bc19f4c27f54b9ac91ce4c821ab118335d80c3fe9c031e047e75388c89eb"
+  },
+  "pytest": "340 passed in 46.34s"
+}

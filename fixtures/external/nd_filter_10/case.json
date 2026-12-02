@@ -1,0 +1,58 @@
+{
+  "date_local": "2026-12-02",
+  "candidate": "ND Filter",
+  "versionName": "1.0",
+  "versionCode": 1,
+  "package": "org.kaziprst.android.ndfilter",
+  "activity": "org.kaziprst.android.ndfilter.ShutterSpeedActivity",
+  "repository": "https://github.com/nciric/NDFilter",
+  "upstream_commit_with_license_v1": "026ad9b561b95b2773ab3a699c9a3f62144d9ac8",
+  "upstream_initial_v1_commit": "ba82c2d53c16ee62ea253d154ba5d2dbd6f3543b",
+  "license": "Apache-2.0",
+  "license_file_url": "https://github.com/nciric/NDFilter/blob/026ad9b561b95b2773ab3a699c9a3f62144d9ac8/LICENSE.md",
+  "license_sha256": "47b3f8af497c63a097d97188fac5003028fc094759c9110a220e8493d34bdebf",
+  "distribution_kind": "Official F-Droid Archive signed release APK built from upstream source; not rebuilt or modified by HongQian",
+  "fdroid_archive_index": "https://f-droid.org/archive/index-v1.jar",
+  "fdroid_source_tarball_url": "https://f-droid.org/archive/org.kaziprst.android.ndfilter_1_src.tar.gz",
+  "selected_input": {
+    "apk_name": "org.kaziprst.android.ndfilter_1.apk",
+    "source_url": "https://f-droid.org/archive/org.kaziprst.android.ndfilter_1.apk",
+    "bytes": 54429,
+    "sha256": "741416710eef221e7ebfb07064ee876a810730eb71815bf7070ad106893a6bd0",
+    "fdroid_signer_cert_sha256": "3df23a80f015d02268c56a3ce8c0e61ad064d5634cda623f02d4ceab9633b217",
+    "min_sdk_version": 15,
+    "target_sdk_version": 21
+  },
+  "selected_reason": "54KB real published Apache-2.0 single-Activity utility app on F-Droid Archive with explicit SharedPreferences persistence (save onPause with commit, restore onCreate when savedInstanceState is null), zero permissions, zero native libraries, single DEX, and no AndroidX/AppCompat dependencies.",
+  "persistence_behavior": {
+    "api": "android.content.SharedPreferences",
+    "store_name": "Shared preferences",
+    "mode": 0,
+    "keys": [
+      {"name": "SHUTTER_INDEX", "type": "int", "default": 0},
+      {"name": "ND_INDEX", "type": "int", "default": 0}
+    ],
+    "read_hook": "onCreate (when savedInstanceState == null)",
+    "write_hook": "onPause (editor.putInt + editor.commit)",
+    "also_contains_instance_state": "onSaveInstanceState / savedInstanceState != null for the same two scalar int fields"
+  },
+  "first_conversion": {
+    "execution": "artifacts/storage-20261202/ndfilter-convert-first/execution.json",
+    "report": "artifacts/storage-20261202/ndfilter-convert-first-out/report.json",
+    "returncode": 2,
+    "blocker": "Additional application/library classes require analysis: BuildConfig.java",
+    "native_project_generated": false,
+    "hap": "not_run"
+  },
+  "additional_needed_capabilities": [
+    "Safe recognition of constant-only BuildConfig.java and bounded pure-static helper classes in the same package",
+    "RelativeLayout container with explicit cosmetic layout-positioning warning and XML array/string-array resources",
+    "Bounded NumberPicker widget with min/max/displayedValues/setValue/OnValueChangeListener",
+    "Activity static final scalar constants and helper static final 1D primitive constant arrays",
+    "Local storage persistence via SharedPreferences (getSharedPreferences/getPreferences, getInt/getString/getBoolean, edit/put*/remove/clear/apply/commit) and Activity onPause lifecycle mapping",
+    "Explicit bounded handling of onSaveInstanceState/savedInstanceState != null with diagnostic noting cold-start SharedPreferences verification scope",
+    "Bounded Java helper expressions: local int/long/double/StringBuilder variables, narrowing (int)/(long) casts, Long.toString, ternary expressions, context.getString(R.string.*), and bounded String.format(\"%.Nf\", double) under dot-decimal US locale scope"
+  ],
+  "signature_verification": "Original APK v1 JAR signature verified with Android apksigner against F-Droid signer certificate SHA-256 3df23a80f015d02268c56a3ce8c0e61ad064d5634cda623f02d4ceab9633b217 (artifacts/storage-20261202/ndfilter-signature).",
+  "source_oracle_boundary": "Study inspected F-Droid Archive metadata, upstream Apache-2.0 source, and fresh APK JADX decompilation. Converter receives only the APK path and never reads upstream sources or frozen expectations. Not a blind test."
+}

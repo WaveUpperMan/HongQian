@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="match_parent">
+  <TextView android:id="@+id/summary" android:text="No record" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+  <EditText android:id="@+id/item_name" android:text="" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+  <EditText android:id="@+id/item_price" android:text="0" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+  <Button android:id="@+id/open_detail" android:text="Review" android:onClick="openDetail" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+  <Button android:id="@+id/reset_store" android:text="Reset" android:onClick="resetStore" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+</LinearLayout>

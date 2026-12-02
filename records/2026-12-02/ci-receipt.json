@@ -1,0 +1,58 @@
+{
+  "date": "2026-12-03",
+  "repository": "WaveUpperMan/HongQian",
+  "scope": "GitHub Actions windows-latest host validation only; no HarmonyOS SDK build, signing, or device execution",
+  "feature_branch_runs": {
+    "feat/local-storage-migration": {
+      "run_id": 46818570566,
+      "head_sha": "6a12bc7d419814d6f108dc72cde880eded2595a1",
+      "conclusion": "success",
+      "url": "https://github.com/WaveUpperMan/HongQian/actions/runs/46818570566",
+      "artifact_id": 15574915851,
+      "artifact_digest": "sha256:f2448df98be3383422ea2598bc467d03e628f27e86e8e28501158e5f4d42c1ad",
+      "pytest_summary": "311 passed in 31.13s",
+      "pytest_log_sha256": "9eec51a6362ec02aebf3ff47f84603a864aff28eedf7bb20431a5315b1ff3ba6",
+      "semantics_log_sha256": "a7ff9159f538b12810bc60bfb175dd358e9d2d2541b848160dff3b14f4e603c1",
+      "host_comparison": {
+        "scope": "HOST_ONLY: neither Android nor HarmonyOS device execution",
+        "trace_cases": 7,
+        "passed": true,
+        "real_device_comparison": false
+      }
+    },
+    "feat/multi-page-navigation": {
+      "run_id": 46825522005,
+      "head_sha": "dc60b8cf711097412ad94957bba5f5c10354e156",
+      "conclusion": "success",
+      "url": "https://github.com/WaveUpperMan/HongQian/actions/runs/46825522005",
+      "artifact_id": 15577956994,
+      "artifact_digest": "sha256:9845e9a4629f965d963cdc5c72b3564a7e3aebc085c2f1c915ced812dbc04ce0",
+      "pytest_summary": "324 passed in 34.26s",
+      "pytest_log_sha256": "b6b780e0fbb51b822fa121dfb6229c24a3f13d46d21a291b006bef8e96d54834",
+      "semantics_log_sha256": "dd85b5ef477d0514040751905b07b9fda9f73fb9058ac5fcd6eb798b0117784a",
+      "host_comparison": {
+        "scope": "HOST_ONLY: neither Android nor HarmonyOS device execution",
+        "trace_cases": 7,
+        "passed": true,
+        "real_device_comparison": false
+      }
+    },
+    "feat/reactive-form-migration": {
+      "run_id": 46923209244,
+      "head_sha": "11eceebd18051625b865639208e93a4d296af097",
+      "conclusion": "success",
+      "url": "https://github.com/WaveUpperMan/HongQian/actions/runs/46923209244",
+      "artifact_id": 15629556726,
+      "artifact_digest": "sha256:5df11a2568b87c39683e2947e64bb38f58f9b1e1fc73369c13acbbaf21388512",
+      "pytest_summary": "340 passed in 25.60s",
+      "pytest_log_sha256": "bc9106e3fd16eaf2981ac8cf614555293d8a6a7c2c1857dbf3a108d41c0ca112",
+      "semantics_log_sha256": "6f544cc3394ce4ca5b03893239ac88e35aa49bf01d761edbc251080fea5c9c1e",
+      "host_comparison": {
+        "scope": "HOST_ONLY: neither Android nor HarmonyOS device execution",
+        "trace_cases": 7,
+        "passed": true,
+        "real_device_comparison": false
+      }
+    }
+  }
+}
