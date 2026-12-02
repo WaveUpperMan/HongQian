@@ -107,3 +107,13 @@
 | `multipage-ledger.apk` | 自建多页回归（单列） | `bb527e3be0ef41c9a1df62225645a594` | 页面字符串参数默认值提示、布局提示 | HTTP 下载与磁盘 SHA-256 逐字节一致 | 通过（`1320×2232` 截图与布局已核验；不含 15 步行为重放） |
 
 - 宿主端复核产物位于 `artifacts/workbench-20261202/audit-v2/verification.json`（保留首轮路径拼接报错目录 `audit-v1`）与 `records/2026-12-02/workbench-evidence-index.json`；本轮操作台启动范围明确限定为 `emulator_window_visible`，`behavior`/`signing`/`physical_device` 均为 `not_run`。
+
+## 9. 续推：GitHub Windows CI 核验与 Pull Request #1 合入 `main`（2026-12-03）
+
+- 用户安装并授权官方 GitHub CLI（`gh 2.106.0`，账号 `WaveUpperMan`，未记录任何 token 或凭据）。
+- 通过 `gh run list` 与 `gh run download` 逐一核验三个功能分支的远程 `Windows host validation` 结果并下载日志归档至 `artifacts/ci-20261202/`：
+  - `feat/local-storage-migration`（`6a12bc7`）：Run `46818570566`（`success`，`311 passed in 31.13s`，7/7 主机对照通过）。
+  - `feat/multi-page-navigation`（`dc60b8c`）：Run `46825522005`（`success`，`324 passed in 34.26s`，7/7 主机对照通过）。
+  - `feat/reactive-form-migration`（`11eceeb`）：Run `46923209244`（`success`，`340 passed in 25.60s`，7/7 主机对照通过）。
+- 通过 `gh pr create` 创建 Pull Request [`#1`](https://github.com/WaveUpperMan/HongQian/pull/1)（`feat/reactive-form-migration` → `main`），通过 `gh pr merge --merge` 合入 `main`（合并提交 `b61682cc11e57a74ef23fc768a648b9cd5159bb0`），随后等待并核验 `main` 分支触发的 Windows CI Run [`46929340948`](https://github.com/WaveUpperMan/HongQian/actions/runs/46929340948)（`success`，**`340 passed in 30.99s`**，7/7 主机对照通过，下载归档与哈希已登记至 `records/2026-12-02/ci-receipt.json`）。
+- 本轮远程 CI 明确仅覆盖 Windows 主机端测试与 JVM/Node 主机语义对照，不替代鸿蒙 SDK 编译、开发者签名或真机行为验收。
