@@ -11,6 +11,7 @@ from .decimal_math import (
     decimal_format_us,
     decimal_parse_us,
     parse_double_general,
+    parse_float32,
 )
 from .floating import (
     double_divide,
@@ -42,8 +43,11 @@ class _VoidReturnSignal(Exception):
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 NUMERIC_TYPES = {"int", "long", "double"}
 SCALAR_TYPES = {"int", "long", "double", "string", "bool", "decimal"}
+SHARED_TYPES = {"int", "long", "double", "string", "bool"}
 PREF_TYPES = {"int", "string", "bool"}
 STATE_TYPES = {"int", "string", "bool", "string_set"}
+VISIBILITY_VALUES = {"visible", "invisible", "gone"}
+LEAF_WIDGET_TYPES = {"text", "button", "input", "picker", "slider", "list"}
 
 
 def int32(n):
@@ -114,12 +118,14 @@ def widgets(ir, page_id=None):
         if ident in result:
             raise Unsupported("Duplicate UI identifier: " + ident)
         kind = node.get("type")
-        if kind not in {"column", "row", "text", "button", "input", "picker"}:
+        if kind not in {"column", "row", "text", "button", "input", "picker", "slider", "list"}:
             raise Unsupported("Unsupported widget")
         if not isinstance(node.get("text", ""), str):
             raise Unsupported("Widget text must be a string")
         if "enabled" in node and type(node["enabled"]) is not bool:
             raise Unsupported("Widget enabled must be bool")
+        if "visible" in node and (kind not in LEAF_WIDGET_TYPES or node["visible"] not in VISIBILITY_VALUES):
+            raise Unsupported("Widget visible must be visible/invisible/gone on leaf widget")
         if "hint" in node and (kind != "input" or not isinstance(node["hint"], str)):
             raise Unsupported("Widget hint requires input widget and string")
         if "initial_focus" in node and (type(node["initial_focus"]) is not bool or kind not in {"text", "button", "input"}):
@@ -136,6 +142,16 @@ def widgets(ir, page_id=None):
                 if (not isinstance(labels, list) or len(labels) != hi - lo + 1
                         or any(not isinstance(item, str) for item in labels)):
                     raise Unsupported("Picker labels must match min..max length with strings")
+        if kind == "slider":
+            lo, hi, init = node.get("min", 0), node.get("max", 100), node.get("initial", 0)
+            if (type(lo) is not int or type(hi) is not int or type(init) is not int
+                    or lo != 0 or not (0 <= init <= hi < 2**31)):
+                raise Unsupported("Slider requires min=0 and valid int32 0 <= initial <= max")
+        if kind == "list":
+            if "items_array" in node and (not isinstance(node["items_array"], str) or not IDENTIFIER.fullmatch(node["items_array"])):
+                raise Unsupported("List items_array must be a valid array identifier")
+            if "selected" in node and (type(node["selected"]) is not int or node["selected"] < 0):
+                raise Unsupported("List selected must be non-negative int")
         result[ident] = node
         children = node.get("children", [])
         if not isinstance(children, list) or (children and kind not in {"column", "row"}):
@@ -153,6 +169,12 @@ def widgets(ir, page_id=None):
                 derived = ident + suffix
                 if derived in result or derived in reserved:
                     raise Unsupported("Picker auxiliary widget ID collides: " + derived)
+                reserved.add(derived)
+        elif node["type"] == "slider":
+            for suffix in ("_dec", "_inc", "_val", "_slider"):
+                derived = ident + suffix
+                if derived in result or derived in reserved:
+                    raise Unsupported("Slider auxiliary widget ID collides: " + derived)
                 reserved.add(derived)
     return result
 
@@ -172,8 +194,11 @@ def expression_type(expr, states, controls, depth=0, *, env=None):
     locals_map = env.get("locals", {})
     stores = env.get("stores", set())
     arrays = env.get("arrays", {})
+    arrays2d = env.get("arrays2d", {})
+    shared_states = env.get("shared_states", {})
     functions = env.get("functions", {})
     allow_activity = env.get("allow_activity", True)
+    allow_shared = env.get("allow_shared", allow_activity)
 
     kind = expr.get("kind")
     if kind == "literal":
@@ -196,6 +221,11 @@ def expression_type(expr, states, controls, depth=0, *, env=None):
         if not allow_activity or expr.get("name") not in states or states[expr["name"]] not in PREF_TYPES:
             raise Unsupported("Unknown state")
         return states[expr["name"]]
+    if kind == "shared_state":
+        name = expr.get("name")
+        if not (allow_activity or allow_shared) or name not in shared_states:
+            raise Unsupported("Unknown shared state: " + str(name))
+        return shared_states[name]
     if kind == "local":
         name = expr.get("name")
         if name not in locals_map:
@@ -260,6 +290,10 @@ def expression_type(expr, states, controls, depth=0, *, env=None):
         if expression_type(expr.get("expr"), states, controls, depth + 1, env=env) != "string":
             raise Unsupported("parse_double_general requires string")
         return "double"
+    if kind == "parse_float32":
+        if expression_type(expr.get("expr"), states, controls, depth + 1, env=env) != "string":
+            raise Unsupported("parse_float32 requires string")
+        return "double"
     if kind == "bd_from_double":
         if expression_type(expr.get("expr"), states, controls, depth + 1, env=env) not in NUMERIC_TYPES:
             raise Unsupported("bd_from_double requires numeric operand")
@@ -297,6 +331,10 @@ def expression_type(expr, states, controls, depth=0, *, env=None):
         if not allow_activity or expr.get("id") not in controls or controls[expr["id"]]["type"] != "picker":
             raise Unsupported("Unknown picker")
         return "int"
+    if kind in {"slider_max", "slider_value"}:
+        if not allow_activity or expr.get("id") not in controls or controls[expr["id"]]["type"] != "slider":
+            raise Unsupported("Unknown slider")
+        return "int"
     if kind == "array_get":
         arr_name = expr.get("array")
         if arr_name not in arrays:
@@ -304,11 +342,33 @@ def expression_type(expr, states, controls, depth=0, *, env=None):
         if expression_type(expr.get("index"), states, controls, depth + 1, env=env) != "int":
             raise Unsupported("Array index must be int")
         return arrays[arr_name]["element_type"]
+    if kind == "array_len":
+        arr_name = expr.get("array")
+        if arr_name not in arrays:
+            raise Unsupported("Unknown constant array: " + str(arr_name))
+        return "int"
+    if kind == "array2d_get":
+        arr_name = expr.get("array")
+        if arr_name not in arrays2d:
+            raise Unsupported("Unknown constant 2D array: " + str(arr_name))
+        if (expression_type(expr.get("row"), states, controls, depth + 1, env=env) != "int"
+                or expression_type(expr.get("col"), states, controls, depth + 1, env=env) != "int"):
+            raise Unsupported("2D array indices must be int")
+        return arrays2d[arr_name]["element_type"]
+    if kind == "array2d_len":
+        arr_name = expr.get("array")
+        if arr_name not in arrays2d:
+            raise Unsupported("Unknown constant 2D array: " + str(arr_name))
+        return "int"
     if kind == "call":
         fn_name = expr.get("function")
         if fn_name not in functions:
             raise Unsupported("Unknown IR function: " + str(fn_name))
         fn = functions[fn_name]
+        if fn["return_type"] == "void":
+            raise Unsupported("Void IR function cannot be called as expression: " + fn_name)
+        if fn.get("allow_shared") and not (allow_activity or allow_shared):
+            raise Unsupported("Pure function cannot call shared-state function: " + fn_name)
         args = expr.get("args")
         if not isinstance(args, list) or len(args) != len(fn["params"]):
             raise Unsupported("IR function argument count mismatch")
@@ -344,7 +404,7 @@ def expression_type(expr, states, controls, depth=0, *, env=None):
             raise Unsupported("format_fixed requires numeric operand")
         return "string"
     if kind == "pref_get":
-        if not allow_activity:
+        if not (allow_activity or allow_shared):
             raise Unsupported("Storage read not allowed in pure function")
         store = expr.get("store")
         if store not in stores:
@@ -435,7 +495,7 @@ def _definite_return(ops):
 def _collect_calls(node):
     found = set()
     if isinstance(node, dict):
-        if node.get("kind") == "call" and isinstance(node.get("function"), str):
+        if (node.get("kind") == "call" or node.get("op") == "call_void") and isinstance(node.get("function"), str):
             found.add(node["function"])
         for v in node.values():
             found |= _collect_calls(v)
@@ -482,6 +542,42 @@ def validate_ir(ir):
                 raise Unsupported("Constant array element type mismatch")
         arrays[arr_name] = {"element_type": elem, "values": vals}
 
+    arrays2d = {}
+    raw_arrays2d = ir.get("arrays2d", {})
+    if not isinstance(raw_arrays2d, dict):
+        raise Unsupported("arrays2d must be an object")
+    for arr_name, spec in raw_arrays2d.items():
+        if not isinstance(arr_name, str) or not IDENTIFIER.fullmatch(arr_name) or not isinstance(spec, dict):
+            raise Unsupported("Invalid constant 2D array entry")
+        elem = spec.get("element_type")
+        rows = spec.get("rows")
+        if elem not in {"int", "double", "string"} or not isinstance(rows, list) or not rows or len(rows) > 5000:
+            raise Unsupported("Invalid constant 2D array specification")
+        for row in rows:
+            if not isinstance(row, list) or not row or len(row) > 200:
+                raise Unsupported("Invalid constant 2D array row")
+            for v in row:
+                if expression_type({"kind": "literal", "value": v}, {}, {}) != elem:
+                    raise Unsupported("Constant 2D array element type mismatch")
+        arrays2d[arr_name] = {"element_type": elem, "rows": rows}
+
+    shared_states = {}
+    raw_shared = ir.get("shared_state", [])
+    if not isinstance(raw_shared, list):
+        raise Unsupported("shared_state must be a list")
+    for st in raw_shared:
+        if not isinstance(st, dict):
+            raise Unsupported("Invalid shared_state entry")
+        n, t, v = st.get("name"), st.get("type"), st.get("initial")
+        if not isinstance(n, str) or not IDENTIFIER.fullmatch(n) or n in shared_states or t not in SHARED_TYPES:
+            raise Unsupported("Invalid/duplicate shared_state identifier or type")
+        if t == "long":
+            if type(v) is not int or not (-(2**63) <= v < 2**63):
+                raise Unsupported("Invalid shared_state long initializer")
+        elif expression_type({"kind": "literal", "value": v}, {}, {}) != t:
+            raise Unsupported("Invalid shared_state initializer")
+        shared_states[n] = t
+
     functions = {}
     raw_functions = ir.get("functions", [])
     if not isinstance(raw_functions, list):
@@ -492,8 +588,14 @@ def validate_ir(ir):
         name = fn.get("name")
         if not isinstance(name, str) or not IDENTIFIER.fullmatch(name) or name in functions:
             raise Unsupported("Invalid/duplicate function name")
+        allow_sh = fn.get("allow_shared", False)
+        if type(allow_sh) is not bool:
+            raise Unsupported("Function allow_shared must be bool")
         ret = fn.get("return_type")
-        if ret not in SCALAR_TYPES:
+        if ret == "void":
+            if not allow_sh:
+                raise Unsupported("Void IR functions require allow_shared=true")
+        elif ret not in SCALAR_TYPES:
             raise Unsupported("Unsupported function return type")
         params = fn.get("params")
         if not isinstance(params, list):
@@ -561,15 +663,38 @@ def validate_ir(ir):
                 if not check_assignable(local_env["locals"][name], et):
                     raise Unsupported("Local assignment type mismatch")
             elif op == "return":
-                if return_type is None:
-                    raise Unsupported("return is only allowed inside pure IR functions")
+                if return_type is None or return_type == "void":
+                    raise Unsupported("return with value is only allowed inside non-void IR functions")
                 et = expression_type(operation.get("expr"), p_states, p_controls, env=local_env)
                 if not check_assignable(return_type, et):
                     raise Unsupported("Return expression type mismatch")
             elif op == "return_void":
-                if not local_env["allow_activity"] or return_type is not None:
-                    raise Unsupported("return_void is only allowed inside Activity handlers")
-            elif op in {"assign", "set_text", "set_picker", "set_enabled"}:
+                if not (local_env["allow_activity"] and return_type is None) and not (local_env.get("allow_shared") and return_type == "void"):
+                    raise Unsupported("return_void is only allowed inside Activity handlers or void shared functions")
+            elif op == "assign_shared":
+                if not (local_env["allow_activity"] or local_env.get("allow_shared")):
+                    raise Unsupported("Shared state mutation not allowed inside pure functions")
+                target = operation.get("target")
+                if target not in shared_states:
+                    raise Unsupported("Unknown shared state target: " + str(target))
+                et = expression_type(operation.get("expr"), p_states, p_controls, env=local_env)
+                if not check_assignable(shared_states[target], et):
+                    raise Unsupported("Shared state assignment type mismatch")
+            elif op == "call_void":
+                fn_name = operation.get("function")
+                if fn_name not in functions:
+                    raise Unsupported("Unknown IR function in call_void: " + str(fn_name))
+                fn = functions[fn_name]
+                if fn.get("allow_shared") and not (local_env["allow_activity"] or local_env.get("allow_shared")):
+                    raise Unsupported("Pure function cannot call shared-state function: " + fn_name)
+                args = operation.get("args")
+                if not isinstance(args, list) or len(args) != len(fn["params"]):
+                    raise Unsupported("call_void argument count mismatch")
+                for arg, param in zip(args, fn["params"]):
+                    at = expression_type(arg, p_states, p_controls, env=local_env)
+                    if not check_assignable(param["type"], at):
+                        raise Unsupported("call_void argument type mismatch")
+            elif op in {"assign", "set_text", "set_picker", "set_enabled", "set_slider_max", "set_slider_value", "set_list_selection"}:
                 if not local_env["allow_activity"]:
                     raise Unsupported("Activity mutations are not allowed inside pure functions")
                 t = expression_type(operation.get("expr"), p_states, p_controls, env=local_env)
@@ -580,8 +705,41 @@ def validate_ir(ir):
                     raise Unsupported("set_text requires text widget and string")
                 if op == "set_picker" and (target not in p_controls or p_controls[target]["type"] != "picker" or t != "int"):
                     raise Unsupported("set_picker requires picker widget and int")
-                if op == "set_enabled" and (target not in p_controls or p_controls[target]["type"] not in {"text", "button", "input", "picker"} or t != "bool"):
+                if op == "set_enabled" and (target not in p_controls or p_controls[target]["type"] not in {"text", "button", "input", "picker", "slider"} or t != "bool"):
                     raise Unsupported("set_enabled requires widget and bool")
+                if op in {"set_slider_max", "set_slider_value"} and (target not in p_controls or p_controls[target]["type"] != "slider" or t != "int"):
+                    raise Unsupported(op + " requires slider widget and int")
+                if op == "set_slider_value" and "fire_change" in operation and type(operation["fire_change"]) is not bool:
+                    raise Unsupported("set_slider_value fire_change must be bool")
+                if op == "set_list_selection" and (target not in p_controls or p_controls[target]["type"] != "list" or t != "int"):
+                    raise Unsupported("set_list_selection requires list widget and int")
+            elif op == "set_visibility":
+                if not local_env["allow_activity"]:
+                    raise Unsupported("set_visibility not allowed inside pure functions")
+                target = operation.get("target")
+                val = operation.get("value")
+                if target not in p_controls or p_controls[target]["type"] not in LEAF_WIDGET_TYPES or val not in VISIBILITY_VALUES:
+                    raise Unsupported("Invalid set_visibility target or value")
+            elif op == "set_list_items":
+                if not local_env["allow_activity"]:
+                    raise Unsupported("set_list_items not allowed inside pure functions")
+                target = operation.get("target")
+                arr_name = operation.get("array")
+                if target not in p_controls or p_controls[target]["type"] != "list":
+                    raise Unsupported("set_list_items requires list widget")
+                if arr_name not in arrays or arrays[arr_name]["element_type"] != "string":
+                    raise Unsupported("set_list_items requires string constant array")
+            elif op == "toast":
+                if not local_env["allow_activity"]:
+                    raise Unsupported("toast not allowed inside pure functions")
+                if expression_type(operation.get("expr"), p_states, p_controls, env=local_env) != "string":
+                    raise Unsupported("toast requires string expression")
+            elif op == "open_url":
+                if not local_env["allow_activity"]:
+                    raise Unsupported("open_url not allowed inside pure functions")
+                url = operation.get("url")
+                if not isinstance(url, str) or not (url.startswith("http://") or url.startswith("https://")):
+                    raise Unsupported("open_url requires literal http(s) URL")
             elif op == "request_focus":
                 if not local_env["allow_activity"]:
                     raise Unsupported("request_focus is not allowed inside pure functions")
@@ -603,7 +761,7 @@ def validate_ir(ir):
                 if p_states.get(sname) != "string_set":
                     raise Unsupported("Unknown string_set state: " + str(sname))
             elif op == "pref_commit":
-                if not local_env["allow_activity"]:
+                if not (local_env["allow_activity"] or local_env.get("allow_shared")):
                     raise Unsupported("Storage commit not allowed inside pure functions")
                 store = operation.get("store")
                 if store not in stores:
@@ -639,6 +797,8 @@ def validate_ir(ir):
                 params = operation.get("params", [])
                 if not isinstance(params, list) or len(params) > 50:
                     raise Unsupported("Invalid navigate params list")
+                if "finish_current" in operation and type(operation["finish_current"]) is not bool:
+                    raise Unsupported("navigate finish_current must be bool")
                 for param in params:
                     if not isinstance(param, dict):
                         raise Unsupported("Invalid navigate param")
@@ -666,15 +826,19 @@ def validate_ir(ir):
                 raise Unsupported("Unknown operation: " + str(op))
 
     for fn in raw_functions:
+        allow_sh = fn.get("allow_shared", False)
         fn_env = {
             "locals": {p["name"]: p["type"] for p in fn["params"]},
-            "stores": set(),
+            "stores": stores if allow_sh else set(),
             "arrays": arrays,
+            "arrays2d": arrays2d,
+            "shared_states": shared_states if allow_sh else {},
             "functions": functions,
             "allow_activity": False,
+            "allow_shared": allow_sh,
         }
         validate_ops(fn.get("operations"), fn_env, p_states={}, p_controls={}, p_ids=set(), return_type=fn["return_type"])
-        if not _definite_return(fn["operations"]):
+        if fn["return_type"] != "void" and not _definite_return(fn["operations"]):
             raise Unsupported("IR function must return on all control-flow paths: " + fn["name"])
 
     def validate_page_spec(page_obj, page_ids):
@@ -700,12 +864,16 @@ def validate_ir(ir):
             "locals": {},
             "stores": stores,
             "arrays": arrays,
+            "arrays2d": arrays2d,
+            "shared_states": shared_states,
             "functions": functions,
             "allow_activity": True,
+            "allow_shared": True,
         }
         validate_ops(page_obj.get("on_start", []), p_env, p_states=p_states, p_controls=p_controls, p_ids=page_ids)
         validate_ops(page_obj.get("on_resume", []), p_env, p_states=p_states, p_controls=p_controls, p_ids=page_ids)
         validate_ops(page_obj.get("on_pause", []), p_env, p_states=p_states, p_controls=p_controls, p_ids=page_ids)
+        validate_ops(page_obj.get("on_back", []), p_env, p_states=p_states, p_controls=p_controls, p_ids=page_ids)
         raw_save = page_obj.get("on_save_instance_state", [])
         if not isinstance(raw_save, list):
             raise Unsupported("on_save_instance_state must be a list")
@@ -738,8 +906,14 @@ def validate_ir(ir):
                 if w["type"] != "button" or w["on_click"] not in p_handlers or "param" in p_handlers[w["on_click"]]:
                     raise Unsupported("Invalid click handler")
             if "on_change" in w:
-                if w["type"] != "picker" or w["on_change"] not in p_handlers or p_handlers[w["on_change"]].get("param_type") != "int":
-                    raise Unsupported("Invalid picker change handler")
+                if w["type"] not in {"picker", "slider"} or w["on_change"] not in p_handlers or p_handlers[w["on_change"]].get("param_type") != "int":
+                    raise Unsupported("Invalid picker/slider change handler")
+            if "on_item_click" in w:
+                if w["type"] != "list" or w["on_item_click"] not in p_handlers or p_handlers[w["on_item_click"]].get("param_type") != "int":
+                    raise Unsupported("Invalid list item click handler")
+            if w["type"] == "list" and "items_array" in w:
+                if w["items_array"] not in arrays or arrays[w["items_array"]]["element_type"] != "string":
+                    raise Unsupported("List items_array must reference a string array")
             if "on_text_changed" in w:
                 if w["type"] not in {"text", "button", "input"} or w["on_text_changed"] not in p_handlers or "param" in p_handlers[w["on_text_changed"]]:
                     raise Unsupported("Invalid text change handler")
@@ -783,12 +957,25 @@ def _coerce_value(target_type, value):
 def run_trace(ir, actions, storage=None, saved_state=None):
     validate_ir(ir)
     arrays = ir.get("arrays", {})
+    arrays2d = ir.get("arrays2d", {})
+    shared_defs = ir.get("shared_state", [])
+    shared_types = {s["name"]: s["type"] for s in shared_defs}
+    shared_state = {}
     functions = {fn["name"]: fn for fn in ir.get("functions", [])}
     stores = {entry["store"]: {} for entry in ir.get("storage", [])}
     if storage is not None:
         for store_name, kvs in storage.items():
             if store_name in stores:
                 stores[store_name] = deepcopy(kvs)
+
+    def reset_shared():
+        shared_state.clear()
+        for s in shared_defs:
+            shared_state[s["name"]] = deepcopy(s["initial"])
+
+    reset_shared()
+    last_toast = [None]
+    last_url = [None]
 
     is_multipage = "pages" in ir
     if is_multipage:
@@ -816,16 +1003,21 @@ def run_trace(ir, actions, storage=None, saved_state=None):
             return node["labels"][val - node["min"]]
         return str(val)
 
-    def make_env(locals_types, allow_activity=True):
+    def make_env(locals_types, allow_activity=True, allow_shared=None):
+        eff_shared = allow_activity if allow_shared is None else allow_shared
         return {
             "locals": locals_types,
-            "stores": set(stores),
+            "stores": set(stores) if (allow_activity or eff_shared) else set(),
             "arrays": arrays,
+            "arrays2d": arrays2d,
+            "shared_states": shared_types if (allow_activity or eff_shared) else {},
             "functions": functions,
             "allow_activity": allow_activity,
+            "allow_shared": eff_shared,
         }
 
-    def evaluate(frame, e, locals_vals, locals_types, allow_activity=True):
+    def evaluate(frame, e, locals_vals, locals_types, allow_activity=True, allow_shared=None):
+        eff_shared = allow_activity if allow_shared is None else allow_shared
         meta = frame["meta"]
         st_types = meta["state_types"]
         ctrl = meta["controls"]
@@ -836,6 +1028,8 @@ def run_trace(ir, actions, storage=None, saved_state=None):
             return int64(e["value"])
         if kind == "state":
             return frame["state"][e["name"]]
+        if kind == "shared_state":
+            return shared_state[e["name"]]
         if kind == "local":
             return locals_vals[e["name"]]
         if kind == "input":
@@ -843,32 +1037,35 @@ def run_trace(ir, actions, storage=None, saved_state=None):
         if kind == "widget_text":
             return frame["text"][e["id"]]
         if kind == "string_len":
-            return int32(len(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity)))
+            return int32(len(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity, eff_shared)))
         if kind == "string_is_empty":
-            return len(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity)) == 0
+            return len(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity, eff_shared)) == 0
         if kind == "string_eq":
-            return evaluate(frame, e["left"], locals_vals, locals_types, allow_activity) == evaluate(frame, e["right"], locals_vals, locals_types, allow_activity)
+            return evaluate(frame, e["left"], locals_vals, locals_types, allow_activity, eff_shared) == evaluate(frame, e["right"], locals_vals, locals_types, allow_activity, eff_shared)
         if kind == "set_is_empty":
             return len(frame["state"][e["set"]]) == 0
         if kind == "set_contains":
-            return evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity) in frame["state"][e["set"]]
+            return evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity, eff_shared) in frame["state"][e["set"]]
         if kind == "set_contains_all":
             return frame["state"][e["other"]] <= frame["state"][e["set"]]
         if kind == "decimal_format":
-            val = float(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity))
+            val = float(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity, eff_shared))
             return decimal_format_us(val, e["min_fraction_digits"], e["max_fraction_digits"], e["grouping"])
         if kind == "decimal_parse":
-            s = evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity)
+            s = evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity, eff_shared)
             return decimal_parse_us(s, e["grouping"], BehaviorError)
         if kind == "parse_double_general":
-            s = evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity)
+            s = evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity, eff_shared)
             return parse_double_general(s, BehaviorError)
+        if kind == "parse_float32":
+            s = evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity, eff_shared)
+            return parse_float32(s, BehaviorError)
         if kind == "bd_from_double":
-            val = float(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity))
+            val = float(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity, eff_shared))
             return JavaBigDecimal.from_double(val, BehaviorError)
         if kind == "bd_op":
-            lhs = evaluate(frame, e["left"], locals_vals, locals_types, allow_activity)
-            rhs = evaluate(frame, e["right"], locals_vals, locals_types, allow_activity)
+            lhs = evaluate(frame, e["left"], locals_vals, locals_types, allow_activity, eff_shared)
+            rhs = evaluate(frame, e["right"], locals_vals, locals_types, allow_activity, eff_shared)
             bop = e["operator"]
             if bop == "+":
                 return lhs.add(rhs)
@@ -878,39 +1075,54 @@ def run_trace(ir, actions, storage=None, saved_state=None):
                 return lhs.mul(rhs)
             return lhs.div(rhs, e.get("precision", 16), BehaviorError)
         if kind == "bd_strip_zeros":
-            return evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity).strip_trailing_zeros()
+            return evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity, eff_shared).strip_trailing_zeros()
         if kind == "bd_to_double":
-            return evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity).to_double()
+            return evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity, eff_shared).to_double()
         if kind == "try_expr":
-            res_t = expression_type(e, st_types, ctrl, env=make_env(locals_types, allow_activity))
+            res_t = expression_type(e, st_types, ctrl, env=make_env(locals_types, allow_activity, eff_shared))
             try:
-                return _coerce_value(res_t, evaluate(frame, e["try"], locals_vals, locals_types, allow_activity))
+                return _coerce_value(res_t, evaluate(frame, e["try"], locals_vals, locals_types, allow_activity, eff_shared))
             except BehaviorError:
-                return _coerce_value(res_t, evaluate(frame, e["catch"], locals_vals, locals_types, allow_activity))
+                return _coerce_value(res_t, evaluate(frame, e["catch"], locals_vals, locals_types, allow_activity, eff_shared))
         if kind == "picker_value":
             return frame["pickers"][e["id"]]
+        if kind == "slider_max":
+            return frame["sliders"][e["id"]]["max"]
+        if kind == "slider_value":
+            return frame["sliders"][e["id"]]["value"]
         if kind == "array_get":
             arr = arrays[e["array"]]["values"]
-            idx = evaluate(frame, e["index"], locals_vals, locals_types, allow_activity)
+            idx = evaluate(frame, e["index"], locals_vals, locals_types, allow_activity, eff_shared)
             if idx < 0 or idx >= len(arr):
                 raise BehaviorError("Java ArrayIndexOutOfBoundsException")
             return arr[idx]
+        if kind == "array_len":
+            return int32(len(arrays[e["array"]]["values"]))
+        if kind == "array2d_get":
+            rows = arrays2d[e["array"]]["rows"]
+            r = evaluate(frame, e["row"], locals_vals, locals_types, allow_activity, eff_shared)
+            c = evaluate(frame, e["col"], locals_vals, locals_types, allow_activity, eff_shared)
+            if r < 0 or r >= len(rows) or c < 0 or c >= len(rows[r]):
+                raise BehaviorError("Java ArrayIndexOutOfBoundsException")
+            return rows[r][c]
+        if kind == "array2d_len":
+            return int32(len(arrays2d[e["array"]]["rows"]))
         if kind == "call":
             fn = functions[e["function"]]
             arg_vals = [
-                _coerce_value(p["type"], evaluate(frame, arg, locals_vals, locals_types, allow_activity))
+                _coerce_value(p["type"], evaluate(frame, arg, locals_vals, locals_types, allow_activity, eff_shared))
                 for arg, p in zip(e["args"], fn["params"])
             ]
             fn_locals = {p["name"]: v for p, v in zip(fn["params"], arg_vals)}
             fn_types = {p["name"]: p["type"] for p in fn["params"]}
             try:
-                execute(frame, fn["operations"], fn_locals, fn_types, allow_activity=False, return_type=fn["return_type"])
+                execute(frame, fn["operations"], fn_locals, fn_types, allow_activity=False, allow_shared=fn.get("allow_shared", False), return_type=fn["return_type"])
             except _ReturnSignal as sig:
                 return sig.value
             raise BehaviorError("IR function exited without returning")
         if kind == "cast":
-            val = evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity)
-            src_t = expression_type(e["expr"], st_types, ctrl, env=make_env(locals_types, allow_activity))
+            val = evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity, eff_shared)
+            src_t = expression_type(e["expr"], st_types, ctrl, env=make_env(locals_types, allow_activity, eff_shared))
             dst_t = e["target_type"]
             if dst_t == "double":
                 return float(val)
@@ -924,16 +1136,16 @@ def run_trace(ir, actions, storage=None, saved_state=None):
                 return int64(val)
             raise BehaviorError("Unsupported cast")
         if kind == "ternary":
-            cond = evaluate(frame, e["condition"], locals_vals, locals_types, allow_activity)
+            cond = evaluate(frame, e["condition"], locals_vals, locals_types, allow_activity, eff_shared)
             branch = e["then"] if cond else e["else"]
-            res_t = expression_type(e, st_types, ctrl, env=make_env(locals_types, allow_activity))
-            return _coerce_value(res_t, evaluate(frame, branch, locals_vals, locals_types, allow_activity))
+            res_t = expression_type(e, st_types, ctrl, env=make_env(locals_types, allow_activity, eff_shared))
+            return _coerce_value(res_t, evaluate(frame, branch, locals_vals, locals_types, allow_activity, eff_shared))
         if kind == "format_fixed":
-            val = float(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity))
+            val = float(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity, eff_shared))
             return format_fixed(val, e["decimals"])
         if kind == "pref_get":
-            key = evaluate(frame, e["key"], locals_vals, locals_types, allow_activity)
-            default = evaluate(frame, e["default"], locals_vals, locals_types, allow_activity)
+            key = evaluate(frame, e["key"], locals_vals, locals_types, allow_activity, eff_shared)
+            default = evaluate(frame, e["default"], locals_vals, locals_types, allow_activity, eff_shared)
             store = stores[e["store"]]
             if key not in store:
                 return default
@@ -944,30 +1156,30 @@ def run_trace(ir, actions, storage=None, saved_state=None):
         if kind == "has_saved_state":
             return frame["saved"] is not None
         if kind == "saved_state_get":
-            key = evaluate(frame, e["key"], locals_vals, locals_types, allow_activity)
-            default = evaluate(frame, e["default"], locals_vals, locals_types, allow_activity)
+            key = evaluate(frame, e["key"], locals_vals, locals_types, allow_activity, eff_shared)
+            default = evaluate(frame, e["default"], locals_vals, locals_types, allow_activity, eff_shared)
             if frame["saved"] is None or key not in frame["saved"]:
                 return default
             stored_t, stored_v = frame["saved"][key]
             return stored_v if stored_t == e["value_type"] else default
         if kind == "intent_extra":
-            key = evaluate(frame, e["key"], locals_vals, locals_types, allow_activity)
-            default = evaluate(frame, e["default"], locals_vals, locals_types, allow_activity)
+            key = evaluate(frame, e["key"], locals_vals, locals_types, allow_activity, eff_shared)
+            default = evaluate(frame, e["default"], locals_vals, locals_types, allow_activity, eff_shared)
             tagged = (e["value_type"], key)
             if tagged not in frame["params"]:
                 return default
             return frame["params"][tagged]
         if kind == "to_string":
-            src_t = expression_type(e["expr"], st_types, ctrl, env=make_env(locals_types, allow_activity))
-            return java_string(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity), src_t)
+            src_t = expression_type(e["expr"], st_types, ctrl, env=make_env(locals_types, allow_activity, eff_shared))
+            return java_string(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity, eff_shared), src_t)
         if kind == "parse_int":
-            return parse_int(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity))
+            return parse_int(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity, eff_shared))
         if kind == "parse_double":
-            return parse_digit_double(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity), BehaviorError)
+            return parse_digit_double(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity, eff_shared), BehaviorError)
         if kind == "unary":
-            v = evaluate(frame, e["operand"], locals_vals, locals_types, allow_activity)
+            v = evaluate(frame, e["operand"], locals_vals, locals_types, allow_activity, eff_shared)
             if e["operator"] == "-":
-                et = expression_type(e, st_types, ctrl, env=make_env(locals_types, allow_activity))
+                et = expression_type(e, st_types, ctrl, env=make_env(locals_types, allow_activity, eff_shared))
                 if et == "double":
                     return -v
                 if et == "long":
@@ -975,13 +1187,13 @@ def run_trace(ir, actions, storage=None, saved_state=None):
                 return int32(-v)
             return not v
         op = e["operator"]
-        a = evaluate(frame, e["left"], locals_vals, locals_types, allow_activity)
+        a = evaluate(frame, e["left"], locals_vals, locals_types, allow_activity, eff_shared)
         if op == "&&":
-            return a and evaluate(frame, e["right"], locals_vals, locals_types, allow_activity)
+            return a and evaluate(frame, e["right"], locals_vals, locals_types, allow_activity, eff_shared)
         if op == "||":
-            return a or evaluate(frame, e["right"], locals_vals, locals_types, allow_activity)
-        b = evaluate(frame, e["right"], locals_vals, locals_types, allow_activity)
-        env = make_env(locals_types, allow_activity)
+            return a or evaluate(frame, e["right"], locals_vals, locals_types, allow_activity, eff_shared)
+        b = evaluate(frame, e["right"], locals_vals, locals_types, allow_activity, eff_shared)
+        env = make_env(locals_types, allow_activity, eff_shared)
         lt = expression_type(e["left"], st_types, ctrl, env=env)
         rt = expression_type(e["right"], st_types, ctrl, env=env)
         if op == "+" and "string" in (lt, rt):
@@ -1019,7 +1231,17 @@ def run_trace(ir, actions, storage=None, saved_state=None):
             return any(_has_enabled_feature(v) for v in node)
         return False
 
+    def _has_visibility_feature(node):
+        if isinstance(node, dict):
+            if node.get("visible") in {"invisible", "gone"} or node.get("op") == "set_visibility":
+                return True
+            return any(_has_visibility_feature(v) for v in node.values())
+        if isinstance(node, list):
+            return any(_has_visibility_feature(v) for v in node)
+        return False
+
     track_enabled = _has_enabled_feature(ir)
+    track_visibility = _has_visibility_feature(ir)
 
     def set_focus(frame, target_id, depth=0):
         if depth > 32:
@@ -1067,8 +1289,17 @@ def run_trace(ir, actions, storage=None, saved_state=None):
             "meta": meta,
             "state": init_state,
             "pickers": {k: v["initial"] for k, v in ctrl.items() if v["type"] == "picker"},
+            "sliders": {k: {"value": v.get("initial", 0), "max": v.get("max", 100)} for k, v in ctrl.items() if v["type"] == "slider"},
+            "lists": {
+                k: {
+                    "items": list(arrays[v["items_array"]]["values"]) if "items_array" in v else [],
+                    "selected": v.get("selected", 0),
+                }
+                for k, v in ctrl.items() if v["type"] == "list"
+            },
             "text": {k: v.get("text", "") for k, v in ctrl.items() if v["type"] in {"text", "button", "input"}},
-            "enabled": {k: v.get("enabled", True) for k, v in ctrl.items() if v["type"] in {"text", "button", "input", "picker"}},
+            "enabled": {k: v.get("enabled", True) for k, v in ctrl.items() if v["type"] in {"text", "button", "input", "picker", "slider"}},
+            "visibility": {k: v.get("visible", "visible") for k, v in ctrl.items() if v["type"] in LEAF_WIDGET_TYPES},
             "focused": init_focus,
             "params": dict(params or {}),
             "saved": deepcopy(saved) if saved is not None else None,
@@ -1088,42 +1319,82 @@ def run_trace(ir, actions, storage=None, saved_state=None):
         revealed = frames[-1]
         run_handler(revealed, revealed["meta"]["def"].get("on_resume", []), {}, {})
 
-    def execute(frame, ops, locals_vals, locals_types, allow_activity=True, return_type=None, depth=0):
+    def execute(frame, ops, locals_vals, locals_types, allow_activity=True, allow_shared=None, return_type=None, depth=0):
+        eff_shared = allow_activity if allow_shared is None else allow_shared
         lv = dict(locals_vals)
         lt = dict(locals_types)
         ctrl = frame["meta"]["controls"]
         for o in ops:
             op = o["op"]
             if op == "local_decl":
-                val = _coerce_value(o["type"], evaluate(frame, o["expr"], lv, lt, allow_activity))
+                val = _coerce_value(o["type"], evaluate(frame, o["expr"], lv, lt, allow_activity, eff_shared))
                 lv[o["name"]] = val
                 lt[o["name"]] = o["type"]
             elif op == "local_assign":
-                val = _coerce_value(lt[o["name"]], evaluate(frame, o["expr"], lv, lt, allow_activity))
+                val = _coerce_value(lt[o["name"]], evaluate(frame, o["expr"], lv, lt, allow_activity, eff_shared))
                 lv[o["name"]] = val
             elif op == "return":
-                val = _coerce_value(return_type, evaluate(frame, o["expr"], lv, lt, allow_activity))
+                val = _coerce_value(return_type, evaluate(frame, o["expr"], lv, lt, allow_activity, eff_shared))
                 raise _ReturnSignal(val)
             elif op == "return_void":
                 raise _VoidReturnSignal()
             elif op == "assign":
-                frame["state"][o["target"]] = evaluate(frame, o["expr"], lv, lt, allow_activity)
+                frame["state"][o["target"]] = evaluate(frame, o["expr"], lv, lt, allow_activity, eff_shared)
+            elif op == "assign_shared":
+                shared_state[o["target"]] = _coerce_value(shared_types[o["target"]], evaluate(frame, o["expr"], lv, lt, allow_activity, eff_shared))
+            elif op == "call_void":
+                fn = functions[o["function"]]
+                arg_vals = [
+                    _coerce_value(p["type"], evaluate(frame, arg, lv, lt, allow_activity, eff_shared))
+                    for arg, p in zip(o["args"], fn["params"])
+                ]
+                fn_locals = {p["name"]: v for p, v in zip(fn["params"], arg_vals)}
+                fn_types = {p["name"]: p["type"] for p in fn["params"]}
+                try:
+                    execute(frame, fn["operations"], fn_locals, fn_types, allow_activity=False, allow_shared=fn.get("allow_shared", False), return_type=fn["return_type"], depth=depth + 1)
+                except (_VoidReturnSignal, _ReturnSignal):
+                    pass
             elif op == "set_text":
-                value = evaluate(frame, o["expr"], lv, lt, allow_activity)
+                value = evaluate(frame, o["expr"], lv, lt, allow_activity, eff_shared)
                 set_widget_text(frame, o["target"], value, depth=depth)
             elif op == "set_enabled":
-                frame["enabled"][o["target"]] = bool(evaluate(frame, o["expr"], lv, lt, allow_activity))
+                frame["enabled"][o["target"]] = bool(evaluate(frame, o["expr"], lv, lt, allow_activity, eff_shared))
+            elif op == "set_visibility":
+                frame["visibility"][o["target"]] = o["value"]
+            elif op == "set_slider_max":
+                mval = max(0, int32(evaluate(frame, o["expr"], lv, lt, allow_activity, eff_shared)))
+                sl = frame["sliders"][o["target"]]
+                sl["max"] = mval
+                if sl["value"] > mval:
+                    sl["value"] = mval
+            elif op == "set_slider_value":
+                sl = frame["sliders"][o["target"]]
+                val = int32(evaluate(frame, o["expr"], lv, lt, allow_activity, eff_shared))
+                val = max(0, min(sl["max"], val))
+                old_val = sl["value"]
+                sl["value"] = val
+                if o.get("fire_change", False) and old_val != val and "on_change" in ctrl[o["target"]] and depth < 16:
+                    h = frame["meta"]["handlers"][ctrl[o["target"]]["on_change"]]
+                    run_handler(frame, h["operations"], {h["param"]: val}, {h["param"]: h["param_type"]}, depth=depth + 1)
+            elif op == "set_list_items":
+                frame["lists"][o["target"]]["items"] = list(arrays[o["array"]]["values"])
+            elif op == "set_list_selection":
+                frame["lists"][o["target"]]["selected"] = int32(evaluate(frame, o["expr"], lv, lt, allow_activity, eff_shared))
+            elif op == "toast":
+                last_toast[0] = evaluate(frame, o["expr"], lv, lt, allow_activity, eff_shared)
+            elif op == "open_url":
+                last_url[0] = o["url"]
             elif op == "request_focus":
                 set_focus(frame, o["target"], depth=depth)
             elif op == "set_add":
-                frame["state"][o["set"]].add(evaluate(frame, o["expr"], lv, lt, allow_activity))
+                frame["state"][o["set"]].add(evaluate(frame, o["expr"], lv, lt, allow_activity, eff_shared))
             elif op == "set_remove":
-                frame["state"][o["set"]].discard(evaluate(frame, o["expr"], lv, lt, allow_activity))
+                frame["state"][o["set"]].discard(evaluate(frame, o["expr"], lv, lt, allow_activity, eff_shared))
             elif op == "set_clear":
                 frame["state"][o["set"]].clear()
             elif op == "set_picker":
                 node = ctrl[o["target"]]
-                val = evaluate(frame, o["expr"], lv, lt, allow_activity)
+                val = evaluate(frame, o["expr"], lv, lt, allow_activity, eff_shared)
                 if val < node["min"]:
                     val = node["min"]
                 elif val > node["max"]:
@@ -1137,11 +1408,11 @@ def run_trace(ir, actions, storage=None, saved_state=None):
                 for ed in o["edits"]:
                     if ed["action"] == "clear":
                         continue
-                    k = evaluate(frame, ed["key"], lv, lt, allow_activity)
+                    k = evaluate(frame, ed["key"], lv, lt, allow_activity, eff_shared)
                     if ed["action"] == "remove":
                         staged_ops.append(("remove", k, None, None))
                     else:
-                        v = evaluate(frame, ed["value"], lv, lt, allow_activity)
+                        v = evaluate(frame, ed["value"], lv, lt, allow_activity, eff_shared)
                         staged_ops.append(("put", k, ed["value_type"], v))
                 if has_clear:
                     store.clear()
@@ -1151,31 +1422,35 @@ def run_trace(ir, actions, storage=None, saved_state=None):
                     else:
                         store[k] = (vt, v)
             elif op == "navigate":
-                if len(frames) >= 16:
+                finish_current = o.get("finish_current", False)
+                if not finish_current and len(frames) >= 16:
                     raise BehaviorError("Page navigation stack depth limit exceeded")
                 nav_params = {}
                 for p in o.get("params", []):
-                    pk = evaluate(frame, p["key"], lv, lt, allow_activity)
-                    pv = evaluate(frame, p["expr"], lv, lt, allow_activity)
+                    pk = evaluate(frame, p["key"], lv, lt, allow_activity, eff_shared)
+                    pv = evaluate(frame, p["expr"], lv, lt, allow_activity, eff_shared)
                     nav_params[(p["value_type"], pk)] = pv
                 run_handler(frame, frame["meta"]["def"].get("on_pause", []), {}, {})
+                if finish_current and frames:
+                    frames.pop()
                 push_page(o["target"], params=nav_params, saved=None)
             elif op == "finish":
                 pop_page()
             elif op == "try":
                 try:
-                    execute(frame, o["body"], lv, lt, allow_activity, return_type, depth=depth)
+                    execute(frame, o["body"], lv, lt, allow_activity, eff_shared, return_type, depth=depth)
                 except BehaviorError:
-                    execute(frame, o["catch"], lv, lt, allow_activity, return_type, depth=depth)
+                    execute(frame, o["catch"], lv, lt, allow_activity, eff_shared, return_type, depth=depth)
             else:
-                branch = o["then"] if evaluate(frame, o["condition"], lv, lt, allow_activity) else o.get("else", [])
-                execute(frame, branch, lv, lt, allow_activity, return_type, depth=depth)
+                branch = o["then"] if evaluate(frame, o["condition"], lv, lt, allow_activity, eff_shared) else o.get("else", [])
+                execute(frame, branch, lv, lt, allow_activity, eff_shared, return_type, depth=depth)
             for k in locals_vals:
                 if k in lv:
                     locals_vals[k] = lv[k]
 
     def cold_start(keep_saved=False):
         frames.clear()
+        reset_shared()
         push_page(entry_id, params={}, saved=saved_state if keep_saved else None)
 
     def snapshot():
@@ -1184,11 +1459,15 @@ def run_trace(ir, actions, storage=None, saved_state=None):
         snap = {"state": st_snap, "text": deepcopy(top["text"])}
         if track_enabled:
             snap["enabled"] = deepcopy(top["enabled"])
+        if track_visibility:
+            snap["visible"] = {k: (v == "visible") for k, v in top["visibility"].items()}
         if is_multipage:
             snap["page"] = top["page_id"]
             snap["stack_depth"] = len(frames)
         if top["pickers"]:
             snap["picker"] = deepcopy(top["pickers"])
+        if top["sliders"]:
+            snap["slider"] = deepcopy(top["sliders"])
         if stores:
             snap["storage"] = {s: {k: v for k, (_, v) in kvs.items()} for s, kvs in stores.items()}
         return snap
@@ -1222,10 +1501,35 @@ def run_trace(ir, actions, storage=None, saved_state=None):
             if "on_change" in node and old_val != val:
                 h = hmap[node["on_change"]]
                 run_handler(top, h["operations"], {h["param"]: val}, {h["param"]: h["param_type"]})
+        elif (set(action) == {"seek", "value"} and action["seek"] in ctrl
+              and ctrl[action["seek"]]["type"] == "slider" and type(action["value"]) is int):
+            ident = action["seek"]
+            node = ctrl[ident]
+            sl = top["sliders"][ident]
+            val = max(0, min(sl["max"], action["value"]))
+            sl["value"] = val
+            if "on_change" in node:
+                h = hmap[node["on_change"]]
+                run_handler(top, h["operations"], {h["param"]: val}, {h["param"]: h["param_type"]})
+        elif (set(action) == {"list_click", "index"} and action["list_click"] in ctrl
+              and ctrl[action["list_click"]]["type"] == "list" and type(action["index"]) is int):
+            ident = action["list_click"]
+            node = ctrl[ident]
+            lst = top["lists"][ident]
+            idx = action["index"]
+            if idx < 0 or idx >= len(lst["items"]):
+                raise BehaviorError("List item index out of range: " + str(idx))
+            if "on_item_click" in node:
+                h = hmap[node["on_item_click"]]
+                run_handler(top, h["operations"], {h["param"]: idx}, {h["param"]: h["param_type"]})
         elif action == {"pause": True}:
             run_handler(top, top["meta"]["def"].get("on_pause", []), {}, {})
         elif action == {"back": True}:
-            pop_page()
+            on_back = top["meta"]["def"].get("on_back", [])
+            if on_back:
+                run_handler(top, on_back, {}, {})
+            else:
+                pop_page()
         elif action == {"restart": True}:
             cold_start(keep_saved=False)
         else:

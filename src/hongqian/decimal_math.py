@@ -9,6 +9,7 @@ from __future__ import annotations
 from decimal import Decimal, ROUND_HALF_EVEN, localcontext
 import math
 import re
+import struct
 from .floating import double_string
 
 
@@ -133,6 +134,46 @@ def parse_double_general(text: str, error_cls=ValueError) -> float:
     if not trimmed or not _JAVA_DOUBLE_RE.fullmatch(trimmed):
         raise error_cls("Java NumberFormatException: For input string: " + text)
     return float(trimmed)
+
+
+def parse_float32(text: str, error_cls=ValueError) -> float:
+    """Parse a string matching JDK 21 Float.parseFloat(String) widened to IEEE-754 double."""
+    val = parse_double_general(text, error_cls=error_cls)
+    try:
+        return struct.unpack("!f", struct.pack("!f", val))[0]
+    except OverflowError:
+        return math.copysign(math.inf, val)
+
+
+_DECIMAL_PATTERN_RE = re.compile(r"^[#0,]+(?:\.[0#]+)?\Z")
+
+
+def parse_decimal_format_pattern(pattern: str, error_cls=ValueError) -> tuple[int, int, bool]:
+    """Parse a bounded US numeric DecimalFormat pattern into (min_frac, max_frac, grouping)."""
+    if not isinstance(pattern, str) or not pattern or not _DECIMAL_PATTERN_RE.fullmatch(pattern):
+        raise error_cls("Unsupported DecimalFormat pattern: " + repr(pattern))
+    if "." in pattern:
+        int_part, frac_part = pattern.split(".", 1)
+    else:
+        int_part, frac_part = pattern, ""
+    if not int_part or "," in frac_part or int_part.startswith(",") or int_part.endswith(",") or ",," in int_part:
+        raise error_cls("Unsupported DecimalFormat pattern: " + repr(pattern))
+    grouping = "," in int_part
+    if grouping:
+        groups = int_part.split(",")
+        if len(groups[-1]) != 3:
+            raise error_cls("Only standard 3-digit grouping DecimalFormat patterns are supported: " + repr(pattern))
+    int_digits = int_part.replace(",", "")
+    if not any(ch in {"0", "#"} for ch in int_digits):
+        raise error_cls("Unsupported DecimalFormat integer pattern: " + repr(pattern))
+    # Reject invalid '#0' after '0' in fraction (e.g. '#0') or '0' before '#' in integer (e.g. '0#')
+    if "0#" in int_digits or "#0" in frac_part:
+        raise error_cls("Invalid DecimalFormat pattern digit ordering: " + repr(pattern))
+    min_frac = frac_part.count("0")
+    max_frac = len(frac_part)
+    if max_frac > 12:
+        raise error_cls("DecimalFormat pattern exceeds 12 fraction digits: " + repr(pattern))
+    return min_frac, max_frac, grouping
 
 
 ARKTS_DECIMAL = """class JavaBigDecimal {
@@ -341,5 +382,9 @@ class JavaDecimalFormat {
       throw new Error('Java NumberFormatException');
     }
     return Number(trimmed);
+  }
+
+  static parseFloat(text: string): number {
+    return Math.fround(JavaDecimalFormat.parseDouble(text));
   }
 }"""
