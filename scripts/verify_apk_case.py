@@ -156,6 +156,12 @@ def validate_oracle(oracle, ir, expected_apk_sha256):
             if any(not isinstance(key, str) or text_controls.get(key, {}).get('type') not in TEXT_TYPES
                    or not isinstance(value, str) for key, value in expected.items()):
                 raise ValueError('Oracle text requires known text-widget IDs and string values')
+            if 'enabled' in step:
+                en_map = step['enabled']
+                if (not isinstance(en_map, dict) or not en_map
+                        or any(not isinstance(key, str) or text_controls.get(key, {}).get('type') not in TEXT_TYPES
+                               or type(value) is not bool for key, value in en_map.items())):
+                    raise ValueError('Oracle enabled requires known text-widget IDs and bool values')
             prev_page = cur_page
     return page_map[None] if not is_multipage else page_map
 
@@ -189,12 +195,20 @@ def compare_text_snapshots(steps, snapshots):
         expected = step['text']
         actual = {key: snapshot.get('text', {}).get(key) for key in expected}
         obs = {'step': index, 'action': step['action'], 'expected': expected, 'observed': actual}
+        enabled_mismatch = False
+        if 'enabled' in step:
+            exp_en = step['enabled']
+            act_en = {key: snapshot.get('enabled', {}).get(key) for key in exp_en}
+            obs['expected_enabled'] = exp_en
+            obs['observed_enabled'] = act_en
+            enabled_mismatch = exp_en != act_en
         if 'page' in step:
             obs['expected_page'] = step['page']
             obs['observed_page'] = snapshot.get('page')
         observations.append(obs)
-        if expected != actual or ('page' in step and snapshot.get('page') != step['page']):
+        if expected != actual or enabled_mismatch or ('page' in step and snapshot.get('page') != step['page']):
             mismatches.append({'step': index, 'expected': expected, 'observed': actual,
+                               **({'expected_enabled': step['enabled'], 'observed_enabled': obs['observed_enabled']} if enabled_mismatch else {}),
                                **({'expected_page': step['page'], 'observed_page': snapshot.get('page')} if 'page' in step else {})})
     if len(steps) != len(snapshots):
         mismatches.append({'error': 'snapshot_count', 'expected': len(steps), 'actual': len(snapshots)})
@@ -393,7 +407,35 @@ def exercise_emulator(project, build, ir, oracle, output, target, ide, image_met
                         device.run('shell', 'aa', 'force-stop', bundle, expected='force stop process successfully.')
                         device.run('shell', 'aa', 'start', '-a', ability, '-b', bundle, expected='start ability successfully.')
                     expected = {ident: (DEVICE_TYPES[step_controls[ident]['type']], value) for ident, value in step['text'].items()}
-                    observed = device.wait_texts(trace_dir, bundle, expected, f'step-{step_index:03d}')
+                    if 'enabled' in step:
+                        expected_en = step['enabled']
+                        import time as _time
+                        deadline, last_err = _time.monotonic() + 10.0, None
+                        observed = None
+                        while True:
+                            tree, path = device.dump(trace_dir, f'step-{step_index:03d}')
+                            driver.guard_input_method_consent(tree, path)
+                            try:
+                                obs_txt = {ident: driver.find_widget(tree, bundle, ident, typ).get('text', '')
+                                           for ident, (typ, _) in expected.items()}
+                                obs_en = {ident: driver.find_widget(tree, bundle, ident, DEVICE_TYPES[step_controls[ident]['type']]).get('enabled') in (True, 'true')
+                                          for ident in expected_en}
+                                wanted_txt = {ident: value for ident, (_, value) in expected.items()}
+                                if obs_txt != wanted_txt:
+                                    raise ValueError(f'UI mismatch: expected {wanted_txt!r}, observed {obs_txt!r}')
+                                if obs_en != expected_en:
+                                    raise ValueError(f'UI enabled mismatch: expected {expected_en!r}, observed {obs_en!r}')
+                                observed = {'label': f'step-{step_index:03d}', 'expected': wanted_txt, 'observed': obs_txt,
+                                            'expected_enabled': expected_en, 'observed_enabled': obs_en,
+                                            'layout': str(path), 'screenshot': device.capture(trace_dir, f'step-{step_index:03d}')}
+                                break
+                            except ValueError as exc:
+                                last_err = exc
+                            if _time.monotonic() >= deadline:
+                                raise ValueError(f'Timed out waiting for step-{step_index:03d}: {last_err}')
+                            _time.sleep(0.25)
+                    else:
+                        observed = device.wait_texts(trace_dir, bundle, expected, f'step-{step_index:03d}')
                     replay['steps'].append({'step': step_index, 'action': action, **({'page': step['page']} if is_multipage else {}), **observed})
                     if action['type'] == 'restart':
                         result['persistence_restarts_verified'] += 1

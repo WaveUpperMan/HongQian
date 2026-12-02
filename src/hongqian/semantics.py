@@ -6,6 +6,12 @@ execution and must never be reported as cross-platform behavioral equivalence.
 from copy import deepcopy
 import math
 import re
+from .decimal_math import (
+    JavaBigDecimal,
+    decimal_format_us,
+    decimal_parse_us,
+    parse_double_general,
+)
 from .floating import (
     double_divide,
     double_string,
@@ -29,10 +35,15 @@ class _ReturnSignal(Exception):
         self.value = value
 
 
+class _VoidReturnSignal(Exception):
+    pass
+
+
 IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 NUMERIC_TYPES = {"int", "long", "double"}
-SCALAR_TYPES = {"int", "long", "double", "string", "bool"}
+SCALAR_TYPES = {"int", "long", "double", "string", "bool", "decimal"}
 PREF_TYPES = {"int", "string", "bool"}
+STATE_TYPES = {"int", "string", "bool", "string_set"}
 
 
 def int32(n):
@@ -107,6 +118,12 @@ def widgets(ir, page_id=None):
             raise Unsupported("Unsupported widget")
         if not isinstance(node.get("text", ""), str):
             raise Unsupported("Widget text must be a string")
+        if "enabled" in node and type(node["enabled"]) is not bool:
+            raise Unsupported("Widget enabled must be bool")
+        if "hint" in node and (kind != "input" or not isinstance(node["hint"], str)):
+            raise Unsupported("Widget hint requires input widget and string")
+        if "initial_focus" in node and (type(node["initial_focus"]) is not bool or kind not in {"text", "button", "input"}):
+            raise Unsupported("Widget initial_focus must be bool on leaf text/button/input")
         if "input_filter" in node and (kind != "input" or node["input_filter"] != "digits"):
             raise Unsupported("Unsupported input filter")
         if kind == "picker":
@@ -127,6 +144,8 @@ def widgets(ir, page_id=None):
             visit(child, depth + 1)
 
     visit(ir.get("ui"))
+    if sum(1 for node in result.values() if node.get("initial_focus") is True) > 1:
+        raise Unsupported("At most one widget may declare initial_focus")
     reserved = set()
     for ident, node in result.items():
         if node["type"] == "picker":
@@ -174,7 +193,7 @@ def expression_type(expr, states, controls, depth=0, *, env=None):
             return "long"
         raise Unsupported("Unsupported long literal")
     if kind == "state":
-        if not allow_activity or expr.get("name") not in states:
+        if not allow_activity or expr.get("name") not in states or states[expr["name"]] not in PREF_TYPES:
             raise Unsupported("Unknown state")
         return states[expr["name"]]
     if kind == "local":
@@ -186,6 +205,94 @@ def expression_type(expr, states, controls, depth=0, *, env=None):
         if not allow_activity or expr.get("id") not in controls or controls[expr["id"]]["type"] != "input":
             raise Unsupported("Unknown input")
         return "string"
+    if kind == "widget_text":
+        if (not allow_activity or expr.get("id") not in controls
+                or controls[expr["id"]]["type"] not in {"text", "button", "input"}):
+            raise Unsupported("Unknown text widget")
+        return "string"
+    if kind == "string_len":
+        if expression_type(expr.get("expr"), states, controls, depth + 1, env=env) != "string":
+            raise Unsupported("string_len requires string")
+        return "int"
+    if kind == "string_is_empty":
+        if expression_type(expr.get("expr"), states, controls, depth + 1, env=env) != "string":
+            raise Unsupported("string_is_empty requires string")
+        return "bool"
+    if kind == "string_eq":
+        if (expression_type(expr.get("left"), states, controls, depth + 1, env=env) != "string"
+                or expression_type(expr.get("right"), states, controls, depth + 1, env=env) != "string"):
+            raise Unsupported("string_eq requires two strings")
+        return "bool"
+    if kind == "set_is_empty":
+        sname = expr.get("set")
+        if not allow_activity or states.get(sname) != "string_set":
+            raise Unsupported("Unknown string_set state: " + str(sname))
+        return "bool"
+    if kind == "set_contains":
+        sname = expr.get("set")
+        if not allow_activity or states.get(sname) != "string_set":
+            raise Unsupported("Unknown string_set state: " + str(sname))
+        if expression_type(expr.get("expr"), states, controls, depth + 1, env=env) != "string":
+            raise Unsupported("set_contains requires string element")
+        return "bool"
+    if kind == "set_contains_all":
+        sname, oname = expr.get("set"), expr.get("other")
+        if not allow_activity or states.get(sname) != "string_set" or states.get(oname) != "string_set":
+            raise Unsupported("set_contains_all requires two string_set states")
+        return "bool"
+    if kind == "decimal_format":
+        min_f = expr.get("min_fraction_digits")
+        max_f = expr.get("max_fraction_digits")
+        grp = expr.get("grouping")
+        if (type(min_f) is not int or type(max_f) is not int or type(grp) is not bool
+                or not (0 <= min_f <= max_f <= 12)):
+            raise Unsupported("Invalid decimal_format parameters")
+        if expression_type(expr.get("expr"), states, controls, depth + 1, env=env) not in NUMERIC_TYPES:
+            raise Unsupported("decimal_format requires numeric operand")
+        return "string"
+    if kind == "decimal_parse":
+        if type(expr.get("grouping")) is not bool:
+            raise Unsupported("decimal_parse requires bool grouping")
+        if expression_type(expr.get("expr"), states, controls, depth + 1, env=env) != "string":
+            raise Unsupported("decimal_parse requires string")
+        return "double"
+    if kind == "parse_double_general":
+        if expression_type(expr.get("expr"), states, controls, depth + 1, env=env) != "string":
+            raise Unsupported("parse_double_general requires string")
+        return "double"
+    if kind == "bd_from_double":
+        if expression_type(expr.get("expr"), states, controls, depth + 1, env=env) not in NUMERIC_TYPES:
+            raise Unsupported("bd_from_double requires numeric operand")
+        return "decimal"
+    if kind == "bd_op":
+        op = expr.get("operator")
+        prec = expr.get("precision", 0)
+        if op not in {"+", "-", "*", "/"} or type(prec) is not int:
+            raise Unsupported("Invalid bd_op")
+        if op == "/" and prec != 16:
+            raise Unsupported("bd_op division requires MathContext.DECIMAL64 precision=16")
+        if op != "/" and prec != 0:
+            raise Unsupported("Non-division bd_op requires precision=0")
+        if (expression_type(expr.get("left"), states, controls, depth + 1, env=env) != "decimal"
+                or expression_type(expr.get("right"), states, controls, depth + 1, env=env) != "decimal"):
+            raise Unsupported("bd_op requires decimal operands")
+        return "decimal"
+    if kind == "bd_strip_zeros":
+        if expression_type(expr.get("expr"), states, controls, depth + 1, env=env) != "decimal":
+            raise Unsupported("bd_strip_zeros requires decimal operand")
+        return "decimal"
+    if kind == "bd_to_double":
+        if expression_type(expr.get("expr"), states, controls, depth + 1, env=env) != "decimal":
+            raise Unsupported("bd_to_double requires decimal operand")
+        return "double"
+    if kind == "try_expr":
+        lt = expression_type(expr.get("try"), states, controls, depth + 1, env=env)
+        rt = expression_type(expr.get("catch"), states, controls, depth + 1, env=env)
+        if lt == rt:
+            return lt
+        if lt in NUMERIC_TYPES and rt in NUMERIC_TYPES:
+            return _numeric_promotion(lt, rt)
+        raise Unsupported("try_expr branches must have compatible types")
     if kind == "picker_value":
         if not allow_activity or expr.get("id") not in controls or controls[expr["id"]]["type"] != "picker":
             raise Unsupported("Unknown picker")
@@ -459,17 +566,42 @@ def validate_ir(ir):
                 et = expression_type(operation.get("expr"), p_states, p_controls, env=local_env)
                 if not check_assignable(return_type, et):
                     raise Unsupported("Return expression type mismatch")
-            elif op in {"assign", "set_text", "set_picker"}:
+            elif op == "return_void":
+                if not local_env["allow_activity"] or return_type is not None:
+                    raise Unsupported("return_void is only allowed inside Activity handlers")
+            elif op in {"assign", "set_text", "set_picker", "set_enabled"}:
                 if not local_env["allow_activity"]:
                     raise Unsupported("Activity mutations are not allowed inside pure functions")
                 t = expression_type(operation.get("expr"), p_states, p_controls, env=local_env)
                 target = operation.get("target")
-                if op == "assign" and (target not in p_states or p_states[target] != t):
+                if op == "assign" and (target not in p_states or p_states[target] not in PREF_TYPES or p_states[target] != t):
                     raise Unsupported("Invalid state assignment")
                 if op == "set_text" and (target not in p_controls or p_controls[target]["type"] not in {"text", "button", "input"} or t != "string"):
                     raise Unsupported("set_text requires text widget and string")
                 if op == "set_picker" and (target not in p_controls or p_controls[target]["type"] != "picker" or t != "int"):
                     raise Unsupported("set_picker requires picker widget and int")
+                if op == "set_enabled" and (target not in p_controls or p_controls[target]["type"] not in {"text", "button", "input", "picker"} or t != "bool"):
+                    raise Unsupported("set_enabled requires widget and bool")
+            elif op == "request_focus":
+                if not local_env["allow_activity"]:
+                    raise Unsupported("request_focus is not allowed inside pure functions")
+                target = operation.get("target")
+                if target not in p_controls or p_controls[target]["type"] not in {"text", "button", "input"}:
+                    raise Unsupported("request_focus requires text/button/input widget")
+            elif op in {"set_add", "set_remove"}:
+                if not local_env["allow_activity"]:
+                    raise Unsupported("Set mutations are not allowed inside pure functions")
+                sname = operation.get("set")
+                if p_states.get(sname) != "string_set":
+                    raise Unsupported("Unknown string_set state: " + str(sname))
+                if expression_type(operation.get("expr"), p_states, p_controls, env=local_env) != "string":
+                    raise Unsupported(op + " requires string element")
+            elif op == "set_clear":
+                if not local_env["allow_activity"]:
+                    raise Unsupported("Set mutations are not allowed inside pure functions")
+                sname = operation.get("set")
+                if p_states.get(sname) != "string_set":
+                    raise Unsupported("Unknown string_set state: " + str(sname))
             elif op == "pref_commit":
                 if not local_env["allow_activity"]:
                     raise Unsupported("Storage commit not allowed inside pure functions")
@@ -556,7 +688,12 @@ def validate_ir(ir):
             n, t, v = st.get("name"), st.get("type"), st.get("initial")
             if not isinstance(n, str) or not IDENTIFIER.fullmatch(n) or n in p_states:
                 raise Unsupported("Invalid/duplicate state identifier")
-            if t not in PREF_TYPES or expression_type({"kind": "literal", "value": v}, {}, {}) != t:
+            if t == "string_set":
+                if (not isinstance(v, list) or len(v) > 200
+                        or any(not isinstance(item, str) for item in v)
+                        or len(set(v)) != len(v)):
+                    raise Unsupported("Invalid string_set state initializer")
+            elif t not in PREF_TYPES or expression_type({"kind": "literal", "value": v}, {}, {}) != t:
                 raise Unsupported("Invalid state initializer")
             p_states[n] = t
         p_env = {
@@ -591,8 +728,8 @@ def validate_ir(ir):
             if "param" in handler or "param_type" in handler:
                 pname, ptype = handler.get("param"), handler.get("param_type")
                 if (not isinstance(pname, str) or not IDENTIFIER.fullmatch(pname)
-                        or pname in p_states or ptype != "int"):
-                    raise Unsupported("Handler parameter must be unshadowed int")
+                        or pname in p_states or ptype not in {"int", "bool"}):
+                    raise Unsupported("Handler parameter must be unshadowed int or bool")
                 h_env["locals"] = {pname: ptype}
             validate_ops(handler.get("operations"), h_env, p_states=p_states, p_controls=p_controls, p_ids=page_ids)
             p_handlers[n] = handler
@@ -603,6 +740,12 @@ def validate_ir(ir):
             if "on_change" in w:
                 if w["type"] != "picker" or w["on_change"] not in p_handlers or p_handlers[w["on_change"]].get("param_type") != "int":
                     raise Unsupported("Invalid picker change handler")
+            if "on_text_changed" in w:
+                if w["type"] not in {"text", "button", "input"} or w["on_text_changed"] not in p_handlers or "param" in p_handlers[w["on_text_changed"]]:
+                    raise Unsupported("Invalid text change handler")
+            if "on_focus_change" in w:
+                if w["type"] not in {"text", "button", "input"} or w["on_focus_change"] not in p_handlers or p_handlers[w["on_focus_change"]].get("param_type") != "bool":
+                    raise Unsupported("Invalid focus change handler")
         return p_states, p_controls
 
     if "pages" in ir:
@@ -697,6 +840,53 @@ def run_trace(ir, actions, storage=None, saved_state=None):
             return locals_vals[e["name"]]
         if kind == "input":
             return frame["text"][e["id"]]
+        if kind == "widget_text":
+            return frame["text"][e["id"]]
+        if kind == "string_len":
+            return int32(len(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity)))
+        if kind == "string_is_empty":
+            return len(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity)) == 0
+        if kind == "string_eq":
+            return evaluate(frame, e["left"], locals_vals, locals_types, allow_activity) == evaluate(frame, e["right"], locals_vals, locals_types, allow_activity)
+        if kind == "set_is_empty":
+            return len(frame["state"][e["set"]]) == 0
+        if kind == "set_contains":
+            return evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity) in frame["state"][e["set"]]
+        if kind == "set_contains_all":
+            return frame["state"][e["other"]] <= frame["state"][e["set"]]
+        if kind == "decimal_format":
+            val = float(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity))
+            return decimal_format_us(val, e["min_fraction_digits"], e["max_fraction_digits"], e["grouping"])
+        if kind == "decimal_parse":
+            s = evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity)
+            return decimal_parse_us(s, e["grouping"], BehaviorError)
+        if kind == "parse_double_general":
+            s = evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity)
+            return parse_double_general(s, BehaviorError)
+        if kind == "bd_from_double":
+            val = float(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity))
+            return JavaBigDecimal.from_double(val, BehaviorError)
+        if kind == "bd_op":
+            lhs = evaluate(frame, e["left"], locals_vals, locals_types, allow_activity)
+            rhs = evaluate(frame, e["right"], locals_vals, locals_types, allow_activity)
+            bop = e["operator"]
+            if bop == "+":
+                return lhs.add(rhs)
+            if bop == "-":
+                return lhs.sub(rhs)
+            if bop == "*":
+                return lhs.mul(rhs)
+            return lhs.div(rhs, e.get("precision", 16), BehaviorError)
+        if kind == "bd_strip_zeros":
+            return evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity).strip_trailing_zeros()
+        if kind == "bd_to_double":
+            return evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity).to_double()
+        if kind == "try_expr":
+            res_t = expression_type(e, st_types, ctrl, env=make_env(locals_types, allow_activity))
+            try:
+                return _coerce_value(res_t, evaluate(frame, e["try"], locals_vals, locals_types, allow_activity))
+            except BehaviorError:
+                return _coerce_value(res_t, evaluate(frame, e["catch"], locals_vals, locals_types, allow_activity))
         if kind == "picker_value":
             return frame["pickers"][e["id"]]
         if kind == "array_get":
@@ -820,35 +1010,85 @@ def run_trace(ir, actions, storage=None, saved_state=None):
         return {"==": lambda: a == b, "!=": lambda: a != b, "<": lambda: a < b,
                 "<=": lambda: a <= b, ">": lambda: a > b, ">=": lambda: a >= b}[op]()
 
+    def _has_enabled_feature(node):
+        if isinstance(node, dict):
+            if node.get("enabled") is False or node.get("op") == "set_enabled":
+                return True
+            return any(_has_enabled_feature(v) for v in node.values())
+        if isinstance(node, list):
+            return any(_has_enabled_feature(v) for v in node)
+        return False
+
+    track_enabled = _has_enabled_feature(ir)
+
+    def set_focus(frame, target_id, depth=0):
+        if depth > 32:
+            raise BehaviorError("Focus change callback recursion depth exceeded")
+        if frame["focused"] == target_id:
+            return
+        prev = frame["focused"]
+        frame["focused"] = target_id
+        ctrl = frame["meta"]["controls"]
+        hmap = frame["meta"]["handlers"]
+        if prev is not None and "on_focus_change" in ctrl.get(prev, {}):
+            h = hmap[ctrl[prev]["on_focus_change"]]
+            run_handler(frame, h["operations"], {h["param"]: False}, {h["param"]: "bool"}, depth=depth + 1)
+        if target_id is not None and "on_focus_change" in ctrl.get(target_id, {}):
+            h = hmap[ctrl[target_id]["on_focus_change"]]
+            run_handler(frame, h["operations"], {h["param"]: True}, {h["param"]: "bool"}, depth=depth + 1)
+
+    def set_widget_text(frame, target_id, value, depth=0):
+        if depth > 32:
+            raise BehaviorError("TextWatcher callback recursion depth exceeded")
+        ctrl = frame["meta"]["controls"]
+        if ctrl[target_id].get("input_filter") == "digits":
+            value = re.sub(r"[^0-9]", "", value)
+        frame["text"][target_id] = value
+        if "on_text_changed" in ctrl[target_id]:
+            h = frame["meta"]["handlers"][ctrl[target_id]["on_text_changed"]]
+            run_handler(frame, h["operations"], {}, {}, depth=depth + 1)
+
+    def run_handler(frame, ops, locals_vals, locals_types, depth=0):
+        try:
+            execute(frame, ops, locals_vals, locals_types, depth=depth)
+        except _VoidReturnSignal:
+            pass
+
     def push_page(page_id, params=None, saved=None):
         meta = page_meta[page_id]
         pdef = meta["def"]
         ctrl = meta["controls"]
+        init_state = {}
+        for s in pdef["state"]:
+            init_state[s["name"]] = set(s["initial"]) if s["type"] == "string_set" else s["initial"]
+        init_focus = next((k for k, v in ctrl.items() if v.get("initial_focus") is True), None)
         frame = {
             "page_id": page_id,
             "meta": meta,
-            "state": {s["name"]: s["initial"] for s in pdef["state"]},
+            "state": init_state,
             "pickers": {k: v["initial"] for k, v in ctrl.items() if v["type"] == "picker"},
             "text": {k: v.get("text", "") for k, v in ctrl.items() if v["type"] in {"text", "button", "input"}},
+            "enabled": {k: v.get("enabled", True) for k, v in ctrl.items() if v["type"] in {"text", "button", "input", "picker"}},
+            "focused": init_focus,
             "params": dict(params or {}),
             "saved": deepcopy(saved) if saved is not None else None,
         }
         for k in frame["pickers"]:
             frame["text"][k] = picker_display(frame, k)
         frames.append(frame)
-        execute(frame, pdef.get("on_start", []), {}, {})
-        execute(frame, pdef.get("on_resume", []), {}, {})
+        run_handler(frame, pdef.get("on_start", []), {}, {})
+        run_handler(frame, pdef.get("on_resume", []), {}, {})
 
     def pop_page():
         if len(frames) <= 1:
             raise BehaviorError("Cannot finish/back from root page in trace")
         top = frames[-1]
-        execute(top, top["meta"]["def"].get("on_pause", []), {}, {})
+        run_handler(top, top["meta"]["def"].get("on_pause", []), {}, {})
         frames.pop()
         revealed = frames[-1]
-        execute(revealed, revealed["meta"]["def"].get("on_resume", []), {}, {})
+        run_handler(revealed, revealed["meta"]["def"].get("on_resume", []), {}, {})
 
-    def execute(frame, ops, locals_vals, locals_types, allow_activity=True, return_type=None):
+    def execute(frame, ops, locals_vals, locals_types, allow_activity=True, return_type=None, depth=0):
         lv = dict(locals_vals)
         lt = dict(locals_types)
         ctrl = frame["meta"]["controls"]
@@ -864,13 +1104,23 @@ def run_trace(ir, actions, storage=None, saved_state=None):
             elif op == "return":
                 val = _coerce_value(return_type, evaluate(frame, o["expr"], lv, lt, allow_activity))
                 raise _ReturnSignal(val)
+            elif op == "return_void":
+                raise _VoidReturnSignal()
             elif op == "assign":
                 frame["state"][o["target"]] = evaluate(frame, o["expr"], lv, lt, allow_activity)
             elif op == "set_text":
                 value = evaluate(frame, o["expr"], lv, lt, allow_activity)
-                if ctrl[o["target"]].get("input_filter") == "digits":
-                    value = re.sub(r"[^0-9]", "", value)
-                frame["text"][o["target"]] = value
+                set_widget_text(frame, o["target"], value, depth=depth)
+            elif op == "set_enabled":
+                frame["enabled"][o["target"]] = bool(evaluate(frame, o["expr"], lv, lt, allow_activity))
+            elif op == "request_focus":
+                set_focus(frame, o["target"], depth=depth)
+            elif op == "set_add":
+                frame["state"][o["set"]].add(evaluate(frame, o["expr"], lv, lt, allow_activity))
+            elif op == "set_remove":
+                frame["state"][o["set"]].discard(evaluate(frame, o["expr"], lv, lt, allow_activity))
+            elif op == "set_clear":
+                frame["state"][o["set"]].clear()
             elif op == "set_picker":
                 node = ctrl[o["target"]]
                 val = evaluate(frame, o["expr"], lv, lt, allow_activity)
@@ -908,18 +1158,18 @@ def run_trace(ir, actions, storage=None, saved_state=None):
                     pk = evaluate(frame, p["key"], lv, lt, allow_activity)
                     pv = evaluate(frame, p["expr"], lv, lt, allow_activity)
                     nav_params[(p["value_type"], pk)] = pv
-                execute(frame, frame["meta"]["def"].get("on_pause", []), {}, {})
+                run_handler(frame, frame["meta"]["def"].get("on_pause", []), {}, {})
                 push_page(o["target"], params=nav_params, saved=None)
             elif op == "finish":
                 pop_page()
             elif op == "try":
                 try:
-                    execute(frame, o["body"], lv, lt, allow_activity, return_type)
+                    execute(frame, o["body"], lv, lt, allow_activity, return_type, depth=depth)
                 except BehaviorError:
-                    execute(frame, o["catch"], lv, lt, allow_activity, return_type)
+                    execute(frame, o["catch"], lv, lt, allow_activity, return_type, depth=depth)
             else:
                 branch = o["then"] if evaluate(frame, o["condition"], lv, lt, allow_activity) else o.get("else", [])
-                execute(frame, branch, lv, lt, allow_activity, return_type)
+                execute(frame, branch, lv, lt, allow_activity, return_type, depth=depth)
             for k in locals_vals:
                 if k in lv:
                     locals_vals[k] = lv[k]
@@ -930,7 +1180,10 @@ def run_trace(ir, actions, storage=None, saved_state=None):
 
     def snapshot():
         top = frames[-1]
-        snap = {"state": deepcopy(top["state"]), "text": deepcopy(top["text"])}
+        st_snap = {k: (sorted(v) if isinstance(v, set) else deepcopy(v)) for k, v in top["state"].items()}
+        snap = {"state": st_snap, "text": deepcopy(top["text"])}
+        if track_enabled:
+            snap["enabled"] = deepcopy(top["enabled"])
         if is_multipage:
             snap["page"] = top["page_id"]
             snap["stack_depth"] = len(frames)
@@ -947,12 +1200,15 @@ def run_trace(ir, actions, storage=None, saved_state=None):
         ctrl = top["meta"]["controls"]
         hmap = top["meta"]["handlers"]
         if set(action) == {"input", "text"} and action["input"] in ctrl and ctrl[action["input"]]["type"] == "input" and isinstance(action["text"], str):
-            value = action["text"]
-            if ctrl[action["input"]].get("input_filter") == "digits":
-                value = re.sub(r"[^0-9]", "", value)
-            top["text"][action["input"]] = value
+            ident = action["input"]
+            if not top["enabled"].get(ident, True):
+                raise BehaviorError("Cannot input into disabled widget: " + ident)
+            set_focus(top, ident)
+            set_widget_text(top, ident, action["text"])
         elif set(action) == {"click"} and action["click"] in ctrl and "on_click" in ctrl[action["click"]]:
-            execute(top, hmap[ctrl[action["click"]]["on_click"]]["operations"], {}, {})
+            ident = action["click"]
+            if top["enabled"].get(ident, True):
+                run_handler(top, hmap[ctrl[ident]["on_click"]]["operations"], {}, {})
         elif (set(action) == {"select", "value"} and action["select"] in ctrl
               and ctrl[action["select"]]["type"] == "picker" and type(action["value"]) is int):
             ident = action["select"]
@@ -965,9 +1221,9 @@ def run_trace(ir, actions, storage=None, saved_state=None):
             top["text"][ident] = picker_display(top, ident)
             if "on_change" in node and old_val != val:
                 h = hmap[node["on_change"]]
-                execute(top, h["operations"], {h["param"]: val}, {h["param"]: h["param_type"]})
+                run_handler(top, h["operations"], {h["param"]: val}, {h["param"]: h["param_type"]})
         elif action == {"pause": True}:
-            execute(top, top["meta"]["def"].get("on_pause", []), {}, {})
+            run_handler(top, top["meta"]["def"].get("on_pause", []), {}, {})
         elif action == {"back": True}:
             pop_page()
         elif action == {"restart": True}:

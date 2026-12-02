@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+from .decimal_math import ARKTS_DECIMAL
 from .floating import ARKTS_DOUBLE
 from .semantics import (
     JAVA_DIGIT_STARTS,
@@ -25,7 +26,7 @@ def store_pref_name(store_name):
 
 
 def _ts_type(ir_type):
-    return {"int": "number", "double": "number", "long": "bigint", "string": "string", "bool": "boolean"}[ir_type]
+    return {"int": "number", "double": "number", "long": "bigint", "string": "string", "bool": "boolean", "decimal": "JavaBigDecimal"}[ir_type]
 
 
 def _has_kind_or_type(node, predicate):
@@ -42,7 +43,18 @@ def _ir_feature_flags(ir):
     arrays = ir.get("arrays", {})
     functions = {fn["name"]: fn for fn in ir.get("functions", [])}
     stores = {entry["store"] for entry in ir.get("storage", [])}
-    has_double = _has_kind_or_type(
+    has_decimal = _has_kind_or_type(
+        ir,
+        lambda d: (
+            d.get("kind") in {
+                "bd_from_double", "bd_op", "bd_strip_zeros", "bd_to_double",
+                "decimal_format", "decimal_parse", "parse_double_general",
+            }
+            or d.get("type") == "decimal"
+            or d.get("return_type") == "decimal"
+        ),
+    )
+    has_double = has_decimal or _has_kind_or_type(
         ir,
         lambda d: (
             d.get("kind") in {"parse_double", "format_fixed"}
@@ -71,6 +83,7 @@ def _ir_feature_flags(ir):
         "has_functions": bool(functions),
         "has_double": has_double,
         "has_long": has_long,
+        "has_decimal": has_decimal,
     }
 
 
@@ -141,6 +154,12 @@ def _emit_helpers(ir, flags, *, export_prefix="", route_helper=False):
         if export_prefix and dbl_lines and dbl_lines[0].startswith("class "):
             dbl_lines[0] = export_prefix + dbl_lines[0]
         lines += dbl_lines + [""]
+    if flags["has_decimal"]:
+        dec_lines = [
+            (export_prefix + ln if export_prefix and ln.startswith("class ") else ln)
+            for ln in ARKTS_DECIMAL.splitlines()
+        ]
+        lines += dec_lines + [""]
     if flags["has_arrays"]:
         lines += [
             f"{export_prefix}class JavaArray {{",
@@ -276,6 +295,51 @@ def _make_emitters(states, controls, flags, page_urls):
             return "l_" + e["name"]
         if kind == "input":
             return "this.w_" + e["id"]
+        if kind == "widget_text":
+            return "this.w_" + e["id"]
+        if kind == "string_len":
+            return "((" + expr(e["expr"], env) + ").length | 0)"
+        if kind == "string_is_empty":
+            return "((" + expr(e["expr"], env) + ").length === 0)"
+        if kind == "string_eq":
+            if e["left"].get("kind") == "literal" and e["right"].get("kind") == "literal":
+                return "true" if e["left"]["value"] == e["right"]["value"] else "false"
+            return "(" + expr(e["left"], env) + " === " + expr(e["right"], env) + ")"
+        if kind == "set_is_empty":
+            return "(this.s_" + e["set"] + ".size === 0)"
+        if kind == "set_contains":
+            return "this.s_" + e["set"] + ".has(" + expr(e["expr"], env) + ")"
+        if kind == "set_contains_all":
+            return "this.hqSetContainsAll(this.s_" + e["set"] + ", this.s_" + e["other"] + ")"
+        if kind == "decimal_format":
+            val = coerce(expr(e["expr"], env), type_of(e["expr"], env), "double")
+            grp = "true" if e["grouping"] else "false"
+            return f"JavaDecimalFormat.format({val}, {e['min_fraction_digits']}, {e['max_fraction_digits']}, {grp})"
+        if kind == "decimal_parse":
+            grp = "true" if e["grouping"] else "false"
+            return "JavaDecimalFormat.parse(" + expr(e["expr"], env) + ", " + grp + ")"
+        if kind == "parse_double_general":
+            return "JavaDecimalFormat.parseDouble(" + expr(e["expr"], env) + ")"
+        if kind == "bd_from_double":
+            val = coerce(expr(e["expr"], env), type_of(e["expr"], env), "double")
+            return "JavaBigDecimal.fromDouble(" + val + ")"
+        if kind == "bd_op":
+            lhs = expr(e["left"], env)
+            rhs = expr(e["right"], env)
+            bop = e["operator"]
+            if bop == "/":
+                return f"JavaBigDecimal.div({lhs}, {rhs}, {e.get('precision', 16)})"
+            fn_map = {"+": "add", "-": "sub", "*": "mul"}
+            return f"JavaBigDecimal.{fn_map[bop]}({lhs}, {rhs})"
+        if kind == "bd_strip_zeros":
+            return "JavaBigDecimal.strip(" + expr(e["expr"], env) + ")"
+        if kind == "bd_to_double":
+            return "JavaBigDecimal.toDouble(" + expr(e["expr"], env) + ")"
+        if kind == "try_expr":
+            res_t = type_of(e, env)
+            try_c = coerce(expr(e["try"], env), type_of(e["try"], env), res_t)
+            catch_c = coerce(expr(e["catch"], env), type_of(e["catch"], env), res_t)
+            return f"(((): {_ts_type(res_t)} => {{ try {{ return {try_c}; }} catch (_hqE) {{ return {catch_c}; }} }})())"
         if kind == "picker_value":
             return "this.w_" + e["id"] + "_val"
         if kind == "array_get":
@@ -377,12 +441,32 @@ def _make_emitters(states, controls, flags, page_urls):
             elif op == "return":
                 val = coerce(expr(o["expr"], local_env), type_of(o["expr"], local_env), return_type)
                 lines.append(indent + "return " + val + ";")
+            elif op == "return_void":
+                lines.append(indent + "return;")
             elif op in {"assign", "set_text"}:
                 prefix = "s_" if op == "assign" else "w_"
                 value = expr(o["expr"], local_env)
-                if op == "set_text" and controls[o["target"]].get("input_filter") == "digits":
-                    value = "(" + value + ").replace(/[^0-9]/g, '')"
-                lines.append(indent + "this." + prefix + o["target"] + " = " + value + ";")
+                if op == "set_text":
+                    if controls[o["target"]].get("input_filter") == "digits":
+                        value = "(" + value + ").replace(/[^0-9]/g, '')"
+                    if "on_text_changed" in controls[o["target"]]:
+                        lines.append(indent + "this.hqSetText_" + o["target"] + "(" + value + ");")
+                    else:
+                        lines.append(indent + "this.w_" + o["target"] + " = " + value + ";")
+                else:
+                    lines.append(indent + "this." + prefix + o["target"] + " = " + value + ";")
+            elif op == "set_enabled":
+                lines.append(indent + "this.e_" + o["target"] + " = " + expr(o["expr"], local_env) + ";")
+            elif op == "request_focus":
+                t_id = quoted(o["target"])
+                lines.append(indent + f"this.hqSetFocus({t_id});")
+                lines.append(indent + f"try {{ this.getUIContext().getFocusController().requestFocus({t_id}); }} catch (_hqFocusErr) {{}}")
+            elif op == "set_add":
+                lines.append(indent + "this.s_" + o["set"] + ".add(" + expr(o["expr"], local_env) + ");")
+            elif op == "set_remove":
+                lines.append(indent + "this.s_" + o["set"] + ".delete(" + expr(o["expr"], local_env) + ");")
+            elif op == "set_clear":
+                lines.append(indent + "this.s_" + o["set"] + ".clear();")
             elif op == "set_picker":
                 node = controls[o["target"]]
                 val = expr(o["expr"], local_env)
@@ -467,14 +551,70 @@ def _render_struct(page_spec, struct_name, flags, page_urls):
     if any(w["type"] == "picker" and "labels" in w for w in controls.values()):
         lines.append("")
 
+    has_enabled = any(w.get("enabled") is False for w in controls.values()) or _has_kind_or_type(page_spec, lambda d: d.get("op") == "set_enabled")
+    has_string_set = any(s["type"] == "string_set" for s in page_spec["state"])
+    has_focus = (
+        any("on_focus_change" in w or w.get("initial_focus") is True for w in controls.values())
+        or _has_kind_or_type(page_spec, lambda d: d.get("op") == "request_focus")
+    )
+    compact = sum(1 for w in controls.values() if w["type"] in {"text", "input", "button", "picker"}) > 8
+    init_focus = next((ident for ident, w in controls.items() if w.get("initial_focus") is True), "")
+
     lines += ["@Entry", "@Component", f"struct {struct_name} {{"]
     for s in page_spec["state"]:
-        lines.append("  @State private s_" + s["name"] + ": " + _ts_type(s["type"]) + " = " + quoted(s["initial"]) + ";")
+        if s["type"] == "string_set":
+            init_items = ", ".join(quoted(v) for v in s["initial"])
+            arg = f"[{init_items}]" if init_items else ""
+            lines.append(f"  private s_{s['name']}: Set<string> = new Set<string>({arg});")
+        else:
+            lines.append("  @State private s_" + s["name"] + ": " + _ts_type(s["type"]) + " = " + quoted(s["initial"]) + ";")
     for ident, w in controls.items():
         if w["type"] in {"text", "input", "button"}:
             lines.append("  @State private w_" + ident + ": string = " + quoted(w.get("text", "")) + ";")
+            if "on_text_changed" in w:
+                lines.append("  private hqLast_" + ident + ": string = " + quoted(w.get("text", "")) + ";")
         elif w["type"] == "picker":
             lines.append("  @State private w_" + ident + "_val: number = " + str(w["initial"]) + ";")
+        if has_enabled and w["type"] in {"text", "input", "button", "picker"}:
+            en_val = "false" if w.get("enabled") is False else "true"
+            lines.append("  @State private e_" + ident + ": boolean = " + en_val + ";")
+    if has_focus:
+        lines.append("  private hqFocused: string = " + quoted(init_focus) + ";")
+    if has_string_set:
+        lines += [
+            "",
+            "  private hqSetContainsAll(target: Set<string>, required: Set<string>): boolean {",
+            "    let ok: boolean = true;",
+            "    required.forEach((item: string) => {",
+            "      if (!target.has(item)) { ok = false; }",
+            "    });",
+            "    return ok;",
+            "  }",
+        ]
+    if has_focus:
+        focus_handlers = [(ident, w["on_focus_change"]) for ident, w in controls.items() if "on_focus_change" in w]
+        lines += [
+            "",
+            "  private hqSetFocus(target: string): void {",
+            "    if (this.hqFocused === target) { return; }",
+            "    const prev: string = this.hqFocused;",
+            "    this.hqFocused = target;",
+        ]
+        for ident, hname in focus_handlers:
+            lines.append(f"    if (prev === {quoted(ident)}) {{ this.h_{hname}(false); }}")
+        for ident, hname in focus_handlers:
+            lines.append(f"    if (target === {quoted(ident)}) {{ this.h_{hname}(true); }}")
+        lines.append("  }")
+    for ident, w in controls.items():
+        if "on_text_changed" in w:
+            lines += [
+                "",
+                f"  private hqSetText_{ident}(value: string): void {{",
+                f"    this.hqLast_{ident} = value;",
+                f"    this.w_{ident} = value;",
+                f"    this.h_{w['on_text_changed']}();",
+                "  }",
+            ]
     lines += ["", "  aboutToAppear(): void {", *ops(page_spec.get("on_start", []), base_env), "  }"]
     if page_spec.get("on_resume"):
         lines += ["", "  onPageShow(): void {", *ops(page_spec.get("on_resume", []), base_env), "  }"]
@@ -517,8 +657,12 @@ def _render_struct(page_spec, struct_name, flags, page_urls):
         i = "  " * level
         ident = quoted(w["id"])
         weight = ".layoutWeight(1)" if in_row else ""
+        en_mod = f".enabled(this.e_{w['id']})" if has_enabled and w["type"] in {"text", "input", "button", "picker"} else ""
+        row_space = "6" if compact else "12"
+        txt_size = "16" if compact else "22"
+        ctl_h = ".height(38)" if compact else ""
         if w["type"] in {"column", "row"}:
-            parts = [i + ("Column" if w["type"] == "column" else "Row") + "({ space: 12 }) {"]
+            parts = [i + ("Column" if w["type"] == "column" else "Row") + f"({{ space: {row_space} }}) {{"]
             for child in w.get("children", []):
                 parts += ui(child, level + 1, w["type"] == "row")
             return parts + [i + "}.id(" + ident + ")" + (weight or ".width('100%')")]
@@ -528,27 +672,42 @@ def _render_struct(page_spec, struct_name, flags, page_urls):
             row_id = quoted(w["id"] + "_picker")
             return [
                 i + "Row({ space: 12 }) {",
-                i + f"  Button('-').id({dec_id}).onClick(() => {{ this.step_{w['id']}(-1); }})",
+                i + f"  Button('-').id({dec_id}){en_mod}.onClick(() => {{ this.step_{w['id']}(-1); }})",
                 i + f"  Text(this.pickerText_{w['id']}()).id({ident}).fontSize(22).layoutWeight(1).textAlign(TextAlign.Center)",
-                i + f"  Button('+').id({inc_id}).onClick(() => {{ this.step_{w['id']}(1); }})",
+                i + f"  Button('+').id({inc_id}){en_mod}.onClick(() => {{ this.step_{w['id']}(1); }})",
                 i + f"}}.id({row_id})" + (weight or ".width('100%')"),
             ]
         base = "this.w_" + w["id"]
         if w["type"] == "text":
-            return [i + "Text(" + base + ").id(" + ident + ").fontSize(22)" + weight]
+            return [i + "Text(" + base + ").id(" + ident + ").fontSize(" + txt_size + ")" + weight + en_mod]
         if w["type"] == "input":
             filters = ".type(InputType.Number).inputFilter('[0-9]*')" if w.get("input_filter") == "digits" else ""
             value = "value.replace(/[^0-9]/g, '')" if w.get("input_filter") == "digits" else "value"
-            return [
-                i + "TextInput({ text: " + base + " }).id(" + ident + ")" + weight + filters,
-                i + "  .onChange((value: string) => { " + base + " = " + value + "; })",
+            hint_arg = f", placeholder: {quoted(w['hint'])}" if "hint" in w else ""
+            if "on_text_changed" in w:
+                on_chg = (
+                    f"const nextVal: string = {value}; "
+                    f"if (nextVal !== this.hqLast_{w['id']}) {{ "
+                    f"this.hqLast_{w['id']} = nextVal; {base} = nextVal; this.h_{w['on_text_changed']}(); }}"
+                )
+            else:
+                on_chg = base + " = " + value + ";"
+            out = [
+                i + f"TextInput({{ text: {base}{hint_arg} }}).id({ident}){weight}{ctl_h}{en_mod}{filters}",
+                i + "  .onChange((value: string) => { " + on_chg + " })",
             ]
-        line = i + "Button(" + base + ").id(" + ident + ")" + weight
+            if has_focus:
+                out.append(i + f"  .onFocus(() => {{ this.hqSetFocus({ident}); }})")
+                out.append(i + f"  .onBlur(() => {{ if (this.hqFocused === {ident}) {{ this.hqSetFocus(''); }} }})")
+            return out
+        line = i + "Button(" + base + ").id(" + ident + ")" + weight + ctl_h + en_mod
         if "on_click" in w:
             line += ".onClick(() => { this.h_" + w["on_click"] + "(); })"
         return [line]
 
-    lines += ["", "  build() {", "    Column({ space: 16 }) {", *ui(page_spec["ui"], 3), "    }.padding(24).width('100%').height('100%')", "  }", "}", ""]
+    outer_space = "8" if compact else "16"
+    outer_pad = "12" if compact else "24"
+    lines += ["", "  build() {", f"    Column({{ space: {outer_space} }}) {{", *ui(page_spec["ui"], 3), f"    }}.padding({outer_pad}).width('100%').height('100%')", "  }", "}", ""]
     return lines
 
 
@@ -583,6 +742,8 @@ def render_pages(ir):
         exports.append("JavaLong")
     if flags["has_double"]:
         exports.append("JavaDouble")
+    if flags["has_decimal"]:
+        exports.extend(["JavaBigDecimal", "JavaDecimalFormat"])
     if flags["has_arrays"]:
         exports.append("JavaArray")
         exports.extend("HQ_ARR_" + name for name in flags["arrays"])

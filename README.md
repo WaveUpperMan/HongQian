@@ -36,9 +36,12 @@
 来源、失败与验收边界见[本轮验证](docs/verification-20261106.md)，
 复现入口见[真实案例](fixtures/external/power_calculator_01/README.md)。
 
-2026-12-02 已完成单页面受限本地存储（`SharedPreferences` → `@kit.ArkData` `preferences`）迁移与第二个真实外部开源 APK 持久化案例：
-**ND Filter 1.0 原始 F-Droid Archive APK（Apache-2.0）→ 原生未签名 HAP → OpenHarmony 7.0.0.105 模拟器，7 组 / 55 个界面状态（含 12 次切后台 `onPause`/`onPageHide` 与 13 次 `aa force-stop` 冷重启读回）通过**，主机端另验证全部 `55 × 15 = 825` 组计算网格 0 差异。
-另有自建 `storage-note.apk` 本地存储回归（显式点击保存/清空，覆盖 `String`/`int`/`boolean`、`apply`/`commit`、`remove`/`clear`）1 组 / 11 界面状态、4 次冷重启读回通过（单列，不计入外部应用）；以及自建两页显式 `Intent` 回归 `multipage-ledger.apk`（覆盖 `startActivity` + `putExtra`/`get*Extra`、`finish()`、系统返回键、`onResume`/`onPageShow` 与跨页 `SharedPreferences` 持久化）1 组 / 15 界面状态、2 次冷重启通过（单列，不计入外部应用）。最新全套本地测试 **324 项通过**，原 7 组主机对照继续通过。来源、冻结预期、失败记录与复现命令见[ND Filter 1.0 案例说明](fixtures/external/nd_filter_10/README.md)、[12月2日工作日志](records/2026-12-02/work-log.md)、[本地存储证据索引](records/2026-12-02/evidence-index.json)与[多页面证据索引](records/2026-12-02/multipage-evidence-index.json)。
+2026-12-02 已完成单页面受限本地存储（`SharedPreferences` → `@kit.ArkData` `preferences`）迁移、多页面显式 `Intent` 导航、响应式表单与高精度小数支持，以及两个新的真实外部开源 APK 端到端模拟器验收与新一轮本地浏览器操作台验收：
+- **真实外部开源 APK #2 — ND Filter 1.0**（F-Droid Archive，Apache-2.0）：原始 APK → 原生未签名 HAP → OpenHarmony 7.0.0.105 模拟器，**7 组 / 55 个界面状态（含 12 次切后台 `onPause`/`onPageHide` 与 13 次 `aa force-stop` 冷重启读回）通过**，主机端另验证全部 `55 × 15 = 825` 组计算网格 0 差异。
+- **真实外部开源 APK #3 — Rule of Three 1.0.1**（F-Droid Archive，Apache-2.0，`de.steinpfeffer.rdt_1.apk`）：覆盖 `GridLayout`/`Space`/`<requestFocus/>`、动态 `setEnabled`、`TextWatcher` 单位镜像与脏状态集合、`View.OnFocusChangeListener` 焦点格式化、US `DecimalFormat` 与不可变 `BigDecimal`/`MathContext.DECIMAL64` 辅助类；原始 APK → 原生未签名 HAP → OpenHarmony 7.0.0.105 模拟器，**5 组 / 43 个界面状态及 602 次控件 `enabled` 断言全部通过**（407 条 HDC 命令）。
+- **自建回归夹具（单列，不计入外部应用）**：`storage-note.apk`（本地存储 1 组 / 11 界面状态、4 次冷重启）与 `multipage-ledger.apk`（两页显式 `Intent` 传参 + `finish()`/`KEYCODE_BACK` + `onResume`/`onPageShow` + 跨页持久化，1 组 / 15 界面状态、2 次冷重启）均通过真实模拟器验收。
+- **本地浏览器操作台实测（`2026-12-02`）**：在 `http://127.0.0.1:8767/` 实测导入 **ND Filter 1.0**、**Rule of Three 1.0.1** 与 **multipage-ledger.apk**，全部完成预检、中文诊断核对、工程 ZIP 与未签名 HAP 下载哈希校验、模拟器可见窗口启动（`scope: emulator_window_visible`，与多步行为验收分开登记）及 `390×844` 窄屏无水平溢出核验。
+- 最新全套本地测试 **340 项通过**，原 7 组主机对照继续通过。来源、冻结预期、失败记录与复现命令见[ND Filter 1.0 案例说明](fixtures/external/nd_filter_10/README.md)、[Rule of Three 1.0.1 案例说明](fixtures/external/rule_of_three_101/README.md)、[12月2日工作日志](records/2026-12-02/work-log.md)、[本地存储证据索引](records/2026-12-02/evidence-index.json)、[多页面证据索引](records/2026-12-02/multipage-evidence-index.json)、[Rule of Three 证据索引](records/2026-12-02/rdt-evidence-index.json)与[12月2日操作台证据索引](records/2026-12-02/workbench-evidence-index.json)。
 
 协作入口：[贡献指南](CONTRIBUTING.md)、[交接](HANDOFF.md)、[工作留痕](records/README.md)。
 团队私有仓库：[WaveUpperMan/HongQian](https://github.com/WaveUpperMan/HongQian)，仅所有者与受邀成员可访问；

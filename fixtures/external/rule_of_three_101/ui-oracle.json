@@ -1,0 +1,1702 @@
+{
+  "schema_version": "1.0",
+  "case_name": "rule_of_three_101",
+  "source_apk_sha256": "b24ceb8f12ab00ba125a565cc01368f8f973035d019fedab50c97b15f2709629",
+  "reference_scope": "APK_JADX_SOURCE_RECOMPILED_JVM_WITH_NARROW_ANDROID_STUBS_LOCALE_US",
+  "oracle_origin": "Unmodified Rule of Three v1.0.1 APK JADX-decompiled Java compiled and executed in JDK 21 (Locale.US) against narrow Android UI stubs; never HongQian IR",
+  "source_apk": {
+    "apk_name": "de.steinpfeffer.rdt_1.apk",
+    "package": "de.steinpfeffer.rdt",
+    "versionName": "1.0.1",
+    "versionCode": 1,
+    "sha256": "b24ceb8f12ab00ba125a565cc01368f8f973035d019fedab50c97b15f2709629"
+  },
+  "copied_decoded_java_sha256": {
+    "MainActivity.java": "f329a53c4c570d13500be5f7011ea3ecb271d9ebb5ba1522db33d60644b6c4c3",
+    "RuleOfThreeCalculator.java": "6887a4b8d63c433032579cfba41a9287aea00492a080292eac42f0f5674235d8",
+    "R.java": "f5872ec7de8e5682464d5003aede46ba8d098cf2c06b459402c8d5bace75826e"
+  },
+  "traces": [
+    {
+      "name": "basic_ratio_with_units_and_reset",
+      "steps": [
+        {
+          "action": {
+            "type": "start"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": false
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "value_extreme",
+            "value": "4"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "4",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "unit_extreme",
+            "value": "kg"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "4.00",
+            "unit_extreme": "kg",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "",
+            "unit_means_c": "kg",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "value_means_b",
+            "value": "12.5"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "4.00",
+            "unit_extreme": "kg",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "12.5",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "",
+            "unit_means_c": "kg",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "unit_means_b",
+            "value": "EUR"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "4.00",
+            "unit_extreme": "kg",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "12.50",
+            "unit_means_b": "EUR",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "",
+            "unit_means_c": "kg",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "EUR",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "value_means_c",
+            "value": "10"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "4.00",
+            "unit_extreme": "kg",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "12.50",
+            "unit_means_b": "EUR",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "10",
+            "unit_means_c": "kg",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "EUR",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": true,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "target": "entry_form_button_calculate"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "4.00",
+            "unit_extreme": "kg",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "12.50",
+            "unit_means_b": "EUR",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "10.00",
+            "unit_means_c": "kg",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "31.25",
+            "unit_result": "EUR",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "target": "entry_form_button_reset"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "focus_reedit_and_recalculate",
+      "steps": [
+        {
+          "action": {
+            "type": "start"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": false
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "value_extreme",
+            "value": "3"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "3",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "value_means_b",
+            "value": "10"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "3.00",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "10",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "value_means_c",
+            "value": "1"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "3.00",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "10.00",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "1",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": true,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "target": "entry_form_button_calculate"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "3.00",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "10.00",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "1.00",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "3.333",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "value_means_c",
+            "value": "2"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "3.00",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "10.00",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "2",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "3.333",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": true,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "target": "entry_form_button_calculate"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "3.00",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "10.00",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "2.00",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "6.667",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "value_extreme",
+            "value": "6"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "6",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "10.00",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "2.00",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "6.667",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": true,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "target": "entry_form_button_calculate"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "6.00",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "10.00",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "2.00",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "3.333",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "large_grouping_and_clear_required_field",
+      "steps": [
+        {
+          "action": {
+            "type": "start"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": false
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "value_extreme",
+            "value": "1000"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "1000",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "value_means_b",
+            "value": "2500.5"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "1,000.00",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "2500.5",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "value_means_c",
+            "value": "1200"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "1,000.00",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "2,500.50",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "1200",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": true,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "target": "entry_form_button_calculate"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "1,000.00",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "2,500.50",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "1,200.00",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "3,000.60",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "value_means_b",
+            "value": ""
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "1,000.00",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "1,200.00",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "3,000.60",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "value_means_b",
+            "value": "500.125"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "1,000.00",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "500.125",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "1,200.00",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "3,000.60",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": true,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "target": "entry_form_button_calculate"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "1,000.00",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "500.125",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "1,200.00",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "600.15",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "fractional_precision_zero_and_unit_clear",
+      "steps": [
+        {
+          "action": {
+            "type": "start"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": false
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "value_extreme",
+            "value": "7"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "7",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "value_means_b",
+            "value": "1"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "7.00",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "1",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "value_means_c",
+            "value": "0"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "7.00",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "1.00",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "0",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": true,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "target": "entry_form_button_calculate"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "7.00",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "1.00",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "0.00",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "0.00",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "value_means_c",
+            "value": "0.125"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "7.00",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "1.00",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "0.125",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "0.00",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": true,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "value_means_b",
+            "value": "0.5"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "7.00",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "0.5",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "0.125",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "0.00",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": true,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "target": "entry_form_button_calculate"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "7.00",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "0.50",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "0.125",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "0.009",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "unit_extreme",
+            "value": "km"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "7.00",
+            "unit_extreme": "km",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "0.50",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "0.125",
+            "unit_means_c": "km",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "0.009",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": true,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "unit_extreme",
+            "value": ""
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "7.00",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "0.50",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "0.125",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "0.009",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": true,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "negative_and_utf8_units",
+      "steps": [
+        {
+          "action": {
+            "type": "start"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": false
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "value_extreme",
+            "value": "2.5"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "2.5",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "unit_extreme",
+            "value": "升"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "2.50",
+            "unit_extreme": "升",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "",
+            "unit_means_c": "升",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "value_means_b",
+            "value": "-15.75"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "2.50",
+            "unit_extreme": "升",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "-15.75",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "",
+            "unit_means_c": "升",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "unit_means_b",
+            "value": "元"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "2.50",
+            "unit_extreme": "升",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "-15.75",
+            "unit_means_b": "元",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "",
+            "unit_means_c": "升",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "元",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "input",
+            "target": "value_means_c",
+            "value": "4"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "2.50",
+            "unit_extreme": "升",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "-15.75",
+            "unit_means_b": "元",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "4",
+            "unit_means_c": "升",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "元",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": true,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "target": "entry_form_button_calculate"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "2.50",
+            "unit_extreme": "升",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "-15.75",
+            "unit_means_b": "元",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "4.00",
+            "unit_means_c": "升",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "-25.20",
+            "unit_result": "元",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": true
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "target": "entry_form_button_reset"
+          },
+          "text": {
+            "entry_form_label_given": "Given",
+            "value_extreme": "",
+            "unit_extreme": "",
+            "entry_form_label_corresponds_to": "=",
+            "value_means_b": "",
+            "unit_means_b": "",
+            "entry_form_label_requested": "Requested",
+            "value_means_c": "",
+            "unit_means_c": "",
+            "entry_form_button_calculate": "Calculate",
+            "entry_form_label_result": "Result",
+            "value_result": "",
+            "unit_result": "",
+            "entry_form_button_reset": "Reset all"
+          },
+          "enabled": {
+            "entry_form_label_given": true,
+            "value_extreme": true,
+            "unit_extreme": true,
+            "entry_form_label_corresponds_to": true,
+            "value_means_b": true,
+            "unit_means_b": true,
+            "entry_form_label_requested": true,
+            "value_means_c": true,
+            "unit_means_c": false,
+            "entry_form_button_calculate": false,
+            "entry_form_label_result": true,
+            "value_result": true,
+            "unit_result": false,
+            "entry_form_button_reset": false
+          }
+        }
+      ]
+    }
+  ]
+}
