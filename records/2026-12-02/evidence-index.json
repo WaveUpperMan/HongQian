@@ -2,7 +2,10 @@
   "date": "2026-12-02",
   "scope": "Single-page bounded local storage (SharedPreferences -> ArkData preferences) with separate project generation, host semantics, unsigned HAP build, emulator installation, and cold-restart persistence verification",
   "base_commit": "f076a603584acd7c1e7d69084695805073a0ab5c",
+  "code_commit": "6a12bc7d419814d6f108dc72cde880eded2595a1",
   "branch": "feat/local-storage-migration",
+  "package": "output/deliverables/HongQian-20261202-storage-evidence.zip",
+  "package_receipt": "records/2026-12-02/package-receipt.json",
   "external_storage_case": {
     "case_name": "nd_filter_10",
     "provenance": "external_release",
