@@ -26,7 +26,7 @@ def store_pref_name(store_name):
 
 
 def _ts_type(ir_type):
-    return {"int": "number", "double": "number", "long": "bigint", "string": "string", "bool": "boolean", "decimal": "JavaBigDecimal"}[ir_type]
+    return {"int": "number", "double": "number", "long": "bigint", "string": "string", "bool": "boolean", "decimal": "JavaBigDecimal", "void": "void"}[ir_type]
 
 
 def _has_kind_or_type(node, predicate):
@@ -41,14 +41,18 @@ def _has_kind_or_type(node, predicate):
 
 def _ir_feature_flags(ir):
     arrays = ir.get("arrays", {})
+    arrays2d = ir.get("arrays2d", {})
+    shared_state = ir.get("shared_state", [])
+    shared_types = {s["name"]: s["type"] for s in shared_state}
     functions = {fn["name"]: fn for fn in ir.get("functions", [])}
     stores = {entry["store"] for entry in ir.get("storage", [])}
+    has_open_url = _has_kind_or_type(ir, lambda d: d.get("op") == "open_url")
     has_decimal = _has_kind_or_type(
         ir,
         lambda d: (
             d.get("kind") in {
                 "bd_from_double", "bd_op", "bd_strip_zeros", "bd_to_double",
-                "decimal_format", "decimal_parse", "parse_double_general",
+                "decimal_format", "decimal_parse", "parse_double_general", "parse_float32",
             }
             or d.get("type") == "decimal"
             or d.get("return_type") == "decimal"
@@ -76,10 +80,16 @@ def _ir_feature_flags(ir):
     )
     return {
         "arrays": arrays,
+        "arrays2d": arrays2d,
+        "shared_state": shared_state,
+        "shared_types": shared_types,
         "functions": functions,
         "stores": stores,
         "has_storage": bool(stores),
+        "has_open_url": has_open_url,
         "has_arrays": bool(arrays),
+        "has_arrays2d": bool(arrays2d),
+        "has_shared": bool(shared_state),
         "has_functions": bool(functions),
         "has_double": has_double,
         "has_long": has_long,
@@ -89,12 +99,12 @@ def _ir_feature_flags(ir):
 
 def _emit_helpers(ir, flags, *, export_prefix="", route_helper=False):
     lines = []
-    if flags["has_storage"]:
-        lines += [
-            "import { common } from '@kit.AbilityKit';",
-            "import { preferences } from '@kit.ArkData';",
-            "",
-        ]
+    if flags["has_storage"] or flags["has_open_url"]:
+        kit_imports = ["common", "Want"] if flags["has_open_url"] else ["common"]
+        lines.append("import { " + ", ".join(kit_imports) + " } from '@kit.AbilityKit';")
+        if flags["has_storage"]:
+            lines.append("import { preferences } from '@kit.ArkData';")
+        lines.append("")
     lines += [
         f"{export_prefix}class JavaInt {{",
         "  static add(a: number, b: number): number { return (a + b) | 0; }",
@@ -160,7 +170,7 @@ def _emit_helpers(ir, flags, *, export_prefix="", route_helper=False):
             for ln in ARKTS_DECIMAL.splitlines()
         ]
         lines += dec_lines + [""]
-    if flags["has_arrays"]:
+    if flags["has_arrays"] or flags["has_arrays2d"]:
         lines += [
             f"{export_prefix}class JavaArray {{",
             "  static getNumber(arr: number[], index: number): number {",
@@ -171,14 +181,49 @@ def _emit_helpers(ir, flags, *, export_prefix="", route_helper=False):
             "    if (index < 0 || index >= arr.length) { throw new Error('Java ArrayIndexOutOfBoundsException'); }",
             "    return arr[index];",
             "  }",
-            "}",
-            "",
         ]
+        if flags["has_arrays2d"]:
+            lines += [
+                "  static getNumber2D(arr: number[][], row: number, col: number): number {",
+                "    if (row < 0 || row >= arr.length || col < 0 || col >= arr[row].length) { throw new Error('Java ArrayIndexOutOfBoundsException'); }",
+                "    return arr[row][col];",
+                "  }",
+                "  static getString2D(arr: string[][], row: number, col: number): string {",
+                "    if (row < 0 || row >= arr.length || col < 0 || col >= arr[row].length) { throw new Error('Java ArrayIndexOutOfBoundsException'); }",
+                "    return arr[row][col];",
+                "  }",
+            ]
+        lines += ["}", ""]
         for arr_name, spec in flags["arrays"].items():
             ts_elem = "string" if spec["element_type"] == "string" else "number"
             vals = ", ".join(quoted(v) for v in spec["values"])
             lines.append(f"{export_prefix}const HQ_ARR_{arr_name}: {ts_elem}[] = [{vals}];")
+        for arr_name, spec in flags["arrays2d"].items():
+            ts_elem = "string" if spec["element_type"] == "string" else "number"
+            rows_code = ", ".join("[" + ", ".join(quoted(v) for v in row) + "]" for row in spec["rows"])
+            lines.append(f"{export_prefix}const HQ_ARR2D_{arr_name}: {ts_elem}[][] = [{rows_code}];")
         lines.append("")
+    if flags["has_shared"]:
+        lines.append(f"{export_prefix}class HqShared {{")
+        for st in flags["shared_state"]:
+            init_val = f"BigInt({quoted(str(st['initial']))})" if st["type"] == "long" else quoted(st["initial"])
+            lines.append(f"  static s_{st['name']}: {_ts_type(st['type'])} = {init_val};")
+        lines += ["}", ""]
+    if flags["has_open_url"]:
+        lines += [
+            f"{export_prefix}class HqUrlHelper {{",
+            "  static open(url: string): void {",
+            "    try {",
+            "      const ctx: common.UIAbilityContext | undefined = AppStorage.get<common.UIAbilityContext>('hqContext');",
+            "      if (ctx !== undefined) {",
+            "        const want: Want = { action: 'ohos.want.action.viewData', entities: ['entity.system.browsable'], uri: url };",
+            "        ctx.startAbility(want);",
+            "      }",
+            "    } catch (_hqUrlErr) {}",
+            "  }",
+            "}",
+            "",
+        ]
     if flags["has_storage"]:
         lines += [
             f"{export_prefix}class JavaPrefs {{",
@@ -230,13 +275,17 @@ def _emit_helpers(ir, flags, *, export_prefix="", route_helper=False):
         _, _, ops_emitter = _make_emitters({}, {}, flags, {})
         lines.append(f"{export_prefix}class HqFunctions {{")
         for fn in ir.get("functions", []):
+            allow_sh = fn.get("allow_shared", False)
             params = ", ".join(f"l_{p['name']}: {_ts_type(p['type'])}" for p in fn["params"])
             fn_env = {
                 "locals": {p["name"]: p["type"] for p in fn["params"]},
-                "stores": set(),
+                "stores": flags["stores"] if allow_sh else set(),
                 "arrays": flags["arrays"],
+                "arrays2d": flags["arrays2d"],
+                "shared_states": flags["shared_types"] if allow_sh else {},
                 "functions": flags["functions"],
                 "allow_activity": False,
+                "allow_shared": allow_sh,
             }
             lines += [
                 f"  static f_{fn['name']}({params}): {_ts_type(fn['return_type'])} {{",
@@ -247,8 +296,10 @@ def _emit_helpers(ir, flags, *, export_prefix="", route_helper=False):
     return lines
 
 
-def _make_emitters(states, controls, flags, page_urls):
+def _make_emitters(states, controls, flags, page_urls, has_pause=False):
     arrays = flags["arrays"]
+    arrays2d = flags["arrays2d"]
+    shared_types = flags["shared_types"]
     functions = flags["functions"]
 
     def type_of(e, env):
@@ -291,6 +342,8 @@ def _make_emitters(states, controls, flags, page_urls):
             return "BigInt(" + quoted(str(e["value"])) + ")"
         if kind == "state":
             return "this.s_" + e["name"]
+        if kind == "shared_state":
+            return "HqShared.s_" + e["name"]
         if kind == "local":
             return "l_" + e["name"]
         if kind == "input":
@@ -320,6 +373,8 @@ def _make_emitters(states, controls, flags, page_urls):
             return "JavaDecimalFormat.parse(" + expr(e["expr"], env) + ", " + grp + ")"
         if kind == "parse_double_general":
             return "JavaDecimalFormat.parseDouble(" + expr(e["expr"], env) + ")"
+        if kind == "parse_float32":
+            return "JavaDecimalFormat.parseFloat(" + expr(e["expr"], env) + ")"
         if kind == "bd_from_double":
             val = coerce(expr(e["expr"], env), type_of(e["expr"], env), "double")
             return "JavaBigDecimal.fromDouble(" + val + ")"
@@ -342,10 +397,22 @@ def _make_emitters(states, controls, flags, page_urls):
             return f"(((): {_ts_type(res_t)} => {{ try {{ return {try_c}; }} catch (_hqE) {{ return {catch_c}; }} }})())"
         if kind == "picker_value":
             return "this.w_" + e["id"] + "_val"
+        if kind == "slider_max":
+            return "this.w_" + e["id"] + "_max"
+        if kind == "slider_value":
+            return "this.w_" + e["id"] + "_val"
         if kind == "array_get":
             elem = arrays[e["array"]]["element_type"]
             helper = "getString" if elem == "string" else "getNumber"
             return "JavaArray." + helper + "(HQ_ARR_" + e["array"] + ", " + expr(e["index"], env) + ")"
+        if kind == "array_len":
+            return "(HQ_ARR_" + e["array"] + ".length | 0)"
+        if kind == "array2d_get":
+            elem = arrays2d[e["array"]]["element_type"]
+            helper = "getString2D" if elem == "string" else "getNumber2D"
+            return "JavaArray." + helper + "(HQ_ARR2D_" + e["array"] + ", " + expr(e["row"], env) + ", " + expr(e["col"], env) + ")"
+        if kind == "array2d_len":
+            return "(HQ_ARR2D_" + e["array"] + ".length | 0)"
         if kind == "call":
             fn = functions[e["function"]]
             rendered_args = [
@@ -443,6 +510,17 @@ def _make_emitters(states, controls, flags, page_urls):
                 lines.append(indent + "return " + val + ";")
             elif op == "return_void":
                 lines.append(indent + "return;")
+            elif op == "assign_shared":
+                dst_t = shared_types[o["target"]]
+                val = coerce(expr(o["expr"], local_env), type_of(o["expr"], local_env), dst_t)
+                lines.append(indent + "HqShared.s_" + o["target"] + " = " + val + ";")
+            elif op == "call_void":
+                fn = functions[o["function"]]
+                rendered_args = [
+                    coerce(expr(arg, local_env), type_of(arg, local_env), p["type"])
+                    for arg, p in zip(o["args"], fn["params"])
+                ]
+                lines.append(indent + "HqFunctions.f_" + o["function"] + "(" + ", ".join(rendered_args) + ");")
             elif op in {"assign", "set_text"}:
                 prefix = "s_" if op == "assign" else "w_"
                 value = expr(o["expr"], local_env)
@@ -457,6 +535,29 @@ def _make_emitters(states, controls, flags, page_urls):
                     lines.append(indent + "this." + prefix + o["target"] + " = " + value + ";")
             elif op == "set_enabled":
                 lines.append(indent + "this.e_" + o["target"] + " = " + expr(o["expr"], local_env) + ";")
+            elif op == "set_visibility":
+                vis_map = {"visible": "Visibility.Visible", "invisible": "Visibility.Hidden", "gone": "Visibility.None"}
+                lines.append(indent + "this.v_" + o["target"] + " = " + vis_map[o["value"]] + ";")
+            elif op == "set_slider_max":
+                val = expr(o["expr"], local_env)
+                lines.append(indent + f"this.w_{o['target']}_max = Math.max(0, ({val}) | 0);")
+                lines.append(indent + f"if (this.w_{o['target']}_val > this.w_{o['target']}_max) {{ this.w_{o['target']}_val = this.w_{o['target']}_max; }}")
+            elif op == "set_slider_value":
+                val = expr(o["expr"], local_env)
+                if o.get("fire_change", False) and "on_change" in controls[o["target"]]:
+                    lines.append(indent + f"this.stepSlider_{o['target']}({val});")
+                else:
+                    lines.append(indent + f"this.w_{o['target']}_val = Math.min(this.w_{o['target']}_max, Math.max(0, ({val}) | 0));")
+            elif op == "set_list_items":
+                lines.append(indent + f"this.w_{o['target']}_items = HQ_ARR_{o['array']};")
+            elif op == "set_list_selection":
+                val = expr(o["expr"], local_env)
+                lines.append(indent + f"this.w_{o['target']}_sel = Math.max(0, ({val}) | 0);")
+            elif op == "toast":
+                val = expr(o["expr"], local_env)
+                lines.append(indent + f"try {{ this.getUIContext().getPromptAction().showToast({{ message: {val} }}); }} catch (_hqToastErr) {{}}")
+            elif op == "open_url":
+                lines.append(indent + f"HqUrlHelper.open({quoted(o['url'])});")
             elif op == "request_focus":
                 t_id = quoted(o["target"])
                 lines.append(indent + f"this.hqSetFocus({t_id});")
@@ -509,6 +610,7 @@ def _make_emitters(states, controls, flags, page_urls):
                 counter[0] += 1
                 pvar = f"hqNav{nid}"
                 url = page_urls[o["target"]]
+                method_name = "replaceUrl" if o.get("finish_current", False) else "pushUrl"
                 lines.append(indent + "{")
                 inner = indent + "  "
                 lines.append(inner + f"const {pvar}: Record<string, string | number | boolean> = {{}};")
@@ -516,7 +618,9 @@ def _make_emitters(states, controls, flags, page_urls):
                 for p in o.get("params", []):
                     tag = tag_map[p["value_type"]]
                     lines.append(inner + f"{pvar}[{quoted(tag)} + " + expr(p["key"], local_env) + "] = " + expr(p["expr"], local_env) + ";")
-                lines.append(inner + f"this.getUIContext().getRouter().pushUrl({{ url: {quoted(url)}, params: {pvar} }});")
+                if has_pause:
+                    lines.append(inner + "this.hqRunPause();")
+                lines.append(inner + f"this.getUIContext().getRouter().{method_name}({{ url: {quoted(url)}, params: {pvar} }});")
                 lines.append(indent + "}")
             elif op == "finish":
                 lines.append(indent + "this.getUIContext().getRouter().back();")
@@ -535,13 +639,17 @@ def _make_emitters(states, controls, flags, page_urls):
 def _render_struct(page_spec, struct_name, flags, page_urls):
     controls = widgets(page_spec)
     states = {s["name"]: s["type"] for s in page_spec["state"]}
-    _, _, ops = _make_emitters(states, controls, flags, page_urls)
+    has_pause = bool(page_spec.get("on_pause"))
+    _, _, ops = _make_emitters(states, controls, flags, page_urls, has_pause=has_pause)
     base_env = {
         "locals": {},
         "stores": flags["stores"],
         "arrays": flags["arrays"],
+        "arrays2d": flags["arrays2d"],
+        "shared_states": flags["shared_types"],
         "functions": flags["functions"],
         "allow_activity": True,
+        "allow_shared": True,
     }
     lines = []
     for ident, w in controls.items():
@@ -552,13 +660,16 @@ def _render_struct(page_spec, struct_name, flags, page_urls):
         lines.append("")
 
     has_enabled = any(w.get("enabled") is False for w in controls.values()) or _has_kind_or_type(page_spec, lambda d: d.get("op") == "set_enabled")
+    has_visibility = any(w.get("visible") in {"invisible", "gone"} for w in controls.values()) or _has_kind_or_type(page_spec, lambda d: d.get("op") == "set_visibility")
     has_string_set = any(s["type"] == "string_set" for s in page_spec["state"])
     has_focus = (
         any("on_focus_change" in w or w.get("initial_focus") is True for w in controls.values())
         or _has_kind_or_type(page_spec, lambda d: d.get("op") == "request_focus")
     )
-    compact = sum(1 for w in controls.values() if w["type"] in {"text", "input", "button", "picker"}) > 8
+    compact = sum(1 for w in controls.values() if w["type"] in {"text", "input", "button", "picker", "slider"}) > 8
     init_focus = next((ident for ident, w in controls.items() if w.get("initial_focus") is True), "")
+
+    vis_enum = {"visible": "Visibility.Visible", "invisible": "Visibility.Hidden", "gone": "Visibility.None"}
 
     lines += ["@Entry", "@Component", f"struct {struct_name} {{"]
     for s in page_spec["state"]:
@@ -575,11 +686,23 @@ def _render_struct(page_spec, struct_name, flags, page_urls):
                 lines.append("  private hqLast_" + ident + ": string = " + quoted(w.get("text", "")) + ";")
         elif w["type"] == "picker":
             lines.append("  @State private w_" + ident + "_val: number = " + str(w["initial"]) + ";")
-        if has_enabled and w["type"] in {"text", "input", "button", "picker"}:
+        elif w["type"] == "slider":
+            lines.append("  @State private w_" + ident + "_val: number = " + str(w.get("initial", 0)) + ";")
+            lines.append("  @State private w_" + ident + "_max: number = " + str(w.get("max", 100)) + ";")
+        elif w["type"] == "list":
+            init_arr = f"HQ_ARR_{w['items_array']}" if "items_array" in w else "[]"
+            lines.append(f"  @State private w_{ident}_items: string[] = {init_arr};")
+            lines.append(f"  @State private w_{ident}_sel: number = {w.get('selected', 0)};")
+            lines.append(f"  private hqScroll_{ident}: Scroller = new Scroller();")
+        if has_enabled and w["type"] in {"text", "input", "button", "picker", "slider"}:
             en_val = "false" if w.get("enabled") is False else "true"
             lines.append("  @State private e_" + ident + ": boolean = " + en_val + ";")
+        if has_visibility and w["type"] in {"text", "input", "button", "picker", "slider", "list"}:
+            lines.append("  @State private v_" + ident + ": Visibility = " + vis_enum[w.get("visible", "visible")] + ";")
     if has_focus:
         lines.append("  private hqFocused: string = " + quoted(init_focus) + ";")
+    if has_pause:
+        lines.append("  private hqPauseDone: boolean = false;")
     if has_string_set:
         lines += [
             "",
@@ -615,11 +738,32 @@ def _render_struct(page_spec, struct_name, flags, page_urls):
                 f"    this.h_{w['on_text_changed']}();",
                 "  }",
             ]
-    lines += ["", "  aboutToAppear(): void {", *ops(page_spec.get("on_start", []), base_env), "  }"]
-    if page_spec.get("on_resume"):
-        lines += ["", "  onPageShow(): void {", *ops(page_spec.get("on_resume", []), base_env), "  }"]
-    if page_spec.get("on_pause"):
-        lines += ["", "  onPageHide(): void {", *ops(page_spec.get("on_pause", []), base_env), "  }"]
+    appear_ops = (["    this.hqPauseDone = false;"] if has_pause else []) + ops(page_spec.get("on_start", []), base_env)
+    lines += ["", "  aboutToAppear(): void {", *appear_ops, "  }"]
+    if page_spec.get("on_resume") or has_pause:
+        show_ops = (["    this.hqPauseDone = false;"] if has_pause else []) + ops(page_spec.get("on_resume", []), base_env)
+        lines += ["", "  onPageShow(): void {", *show_ops, "  }"]
+    if has_pause:
+        lines += [
+            "",
+            "  private hqRunPause(): void {",
+            "    if (this.hqPauseDone) { return; }",
+            "    this.hqPauseDone = true;",
+            *ops(page_spec.get("on_pause", []), base_env),
+            "  }",
+            "",
+            "  onPageHide(): void {",
+            "    this.hqRunPause();",
+            "  }",
+        ]
+    if page_spec.get("on_back"):
+        lines += [
+            "",
+            "  onBackPress(): boolean {",
+            *ops(page_spec.get("on_back", []), base_env),
+            "    return true;",
+            "  }",
+        ]
     for ident, w in controls.items():
         if w["type"] == "picker":
             if "labels" in w:
@@ -644,6 +788,18 @@ def _render_struct(page_spec, struct_name, flags, page_urls):
                 step_lines.append(f"      this.h_{w['on_change']}(next);")
             step_lines += ["    }", "  }"]
             lines += ["", *step_lines]
+        elif w["type"] == "slider":
+            sl_lines = [
+                f"  private stepSlider_{ident}(nextRaw: number): void {{",
+                f"    let next: number = (nextRaw | 0);",
+                "    if (next < 0) { next = 0; }",
+                f"    if (next > this.w_{ident}_max) {{ next = this.w_{ident}_max; }}",
+                f"    this.w_{ident}_val = next;",
+            ]
+            if "on_change" in w:
+                sl_lines.append(f"    this.h_{w['on_change']}(next);")
+            sl_lines.append("  }")
+            lines += ["", *sl_lines]
     for handler in page_spec["handlers"]:
         if "param" in handler:
             h_env = {**base_env, "locals": {handler["param"]: handler["param_type"]}}
@@ -653,11 +809,17 @@ def _render_struct(page_spec, struct_name, flags, page_urls):
             sig = ""
         lines += ["", f"  private h_{handler['name']}({sig}): void {{", *ops(handler["operations"], h_env), "  }"]
 
+    def _contains_list(node):
+        if node.get("type") == "list":
+            return True
+        return any(_contains_list(ch) for ch in node.get("children", []))
+
     def ui(w, level, in_row=False):
         i = "  " * level
         ident = quoted(w["id"])
         weight = ".layoutWeight(1)" if in_row else ""
-        en_mod = f".enabled(this.e_{w['id']})" if has_enabled and w["type"] in {"text", "input", "button", "picker"} else ""
+        en_mod = f".enabled(this.e_{w['id']})" if has_enabled and w["type"] in {"text", "input", "button", "picker", "slider"} else ""
+        vis_mod = f".visibility(this.v_{w['id']})" if has_visibility and w["type"] in {"text", "input", "button", "picker", "slider", "list"} else ""
         row_space = "6" if compact else "12"
         txt_size = "16" if compact else "22"
         ctl_h = ".height(38)" if compact else ""
@@ -665,7 +827,9 @@ def _render_struct(page_spec, struct_name, flags, page_urls):
             parts = [i + ("Column" if w["type"] == "column" else "Row") + f"({{ space: {row_space} }}) {{"]
             for child in w.get("children", []):
                 parts += ui(child, level + 1, w["type"] == "row")
-            return parts + [i + "}.id(" + ident + ")" + (weight or ".width('100%')")]
+            has_list = _contains_list(w)
+            list_fill = ".layoutWeight(1)" if (not in_row and has_list) else (".height('100%')" if (in_row and has_list) else "")
+            return parts + [i + "}.id(" + ident + ")" + (weight or ".width('100%')") + list_fill]
         if w["type"] == "picker":
             dec_id = quoted(w["id"] + "_dec")
             inc_id = quoted(w["id"] + "_inc")
@@ -675,11 +839,39 @@ def _render_struct(page_spec, struct_name, flags, page_urls):
                 i + f"  Button('-').id({dec_id}){en_mod}.onClick(() => {{ this.step_{w['id']}(-1); }})",
                 i + f"  Text(this.pickerText_{w['id']}()).id({ident}).fontSize(22).layoutWeight(1).textAlign(TextAlign.Center)",
                 i + f"  Button('+').id({inc_id}){en_mod}.onClick(() => {{ this.step_{w['id']}(1); }})",
-                i + f"}}.id({row_id})" + (weight or ".width('100%')"),
+                i + f"}}.id({row_id})" + (weight or ".width('100%')") + vis_mod,
+            ]
+        if w["type"] == "slider":
+            dec_id = quoted(w["id"] + "_dec")
+            inc_id = quoted(w["id"] + "_inc")
+            val_id = quoted(w["id"] + "_val")
+            row_id = quoted(w["id"] + "_slider")
+            return [
+                i + "Row({ space: 6 }) {",
+                i + f"  Button('-').id({dec_id}){ctl_h}{en_mod}.onClick(() => {{ this.stepSlider_{w['id']}(this.w_{w['id']}_val - 1); }})",
+                i + f"  Slider({{ value: this.w_{w['id']}_val, min: 0, max: Math.max(1, this.w_{w['id']}_max), step: 1 }}).id({ident}).layoutWeight(1){en_mod}{vis_mod}",
+                i + f"    .onChange((value: number, mode: SliderChangeMode) => {{ if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {{ this.stepSlider_{w['id']}(Math.round(value) | 0); }} }})",
+                i + f"  Text(String(this.w_{w['id']}_val)).id({val_id}).fontSize(14).width(32).textAlign(TextAlign.Center)",
+                i + f"  Button('+').id({inc_id}){ctl_h}{en_mod}.onClick(() => {{ this.stepSlider_{w['id']}(this.w_{w['id']}_val + 1); }})",
+                i + f"}}.id({row_id})" + (weight or ".width('100%')") + vis_mod,
+            ]
+        if w["type"] == "list":
+            click_code = f".onClick(() => {{ this.h_{w['on_item_click']}(idx | 0); }})" if "on_item_click" in w else ""
+            item_prefix = quoted(w["id"] + "_item_")
+            list_size = ".layoutWeight(1).height('100%')" if in_row else ".width('100%').layoutWeight(1)"
+            return [
+                i + f"List({{ space: 4, scroller: this.hqScroll_{w['id']} }}) {{",
+                i + f"  ForEach(this.w_{w['id']}_items, (item: string, idx: number) => {{",
+                i + "    ListItem() {",
+                i + f"      Button(item).id({item_prefix} + String(idx)).width('100%').height(44){click_code}",
+                i + "    }",
+                i + "  }, (item: string, idx: number) => String(idx) + ':' + item)",
+                i + f"}}.id({ident}){list_size}{vis_mod}",
+                i + f"  .onAppear(() => {{ if (this.w_{w['id']}_sel > 0) {{ try {{ this.hqScroll_{w['id']}.scrollToIndex(this.w_{w['id']}_sel); }} catch (_hqScErr) {{}} }} }})",
             ]
         base = "this.w_" + w["id"]
         if w["type"] == "text":
-            return [i + "Text(" + base + ").id(" + ident + ").fontSize(" + txt_size + ")" + weight + en_mod]
+            return [i + "Text(" + base + ").id(" + ident + ").fontSize(" + txt_size + ")" + weight + en_mod + vis_mod]
         if w["type"] == "input":
             filters = ".type(InputType.Number).inputFilter('[0-9]*')" if w.get("input_filter") == "digits" else ""
             value = "value.replace(/[^0-9]/g, '')" if w.get("input_filter") == "digits" else "value"
@@ -693,14 +885,14 @@ def _render_struct(page_spec, struct_name, flags, page_urls):
             else:
                 on_chg = base + " = " + value + ";"
             out = [
-                i + f"TextInput({{ text: {base}{hint_arg} }}).id({ident}){weight}{ctl_h}{en_mod}{filters}",
+                i + f"TextInput({{ text: {base}{hint_arg} }}).id({ident}){weight}{ctl_h}{en_mod}{vis_mod}{filters}",
                 i + "  .onChange((value: string) => { " + on_chg + " })",
             ]
             if has_focus:
                 out.append(i + f"  .onFocus(() => {{ this.hqSetFocus({ident}); }})")
                 out.append(i + f"  .onBlur(() => {{ if (this.hqFocused === {ident}) {{ this.hqSetFocus(''); }} }})")
             return out
-        line = i + "Button(" + base + ").id(" + ident + ")" + weight + ctl_h + en_mod
+        line = i + "Button(" + base + ").id(" + ident + ")" + weight + ctl_h + en_mod + vis_mod
         if "on_click" in w:
             line += ".onClick(() => { this.h_" + w["on_click"] + "(); })"
         return [line]
@@ -744,9 +936,14 @@ def render_pages(ir):
         exports.append("JavaDouble")
     if flags["has_decimal"]:
         exports.extend(["JavaBigDecimal", "JavaDecimalFormat"])
-    if flags["has_arrays"]:
+    if flags["has_arrays"] or flags["has_arrays2d"]:
         exports.append("JavaArray")
         exports.extend("HQ_ARR_" + name for name in flags["arrays"])
+        exports.extend("HQ_ARR2D_" + name for name in flags["arrays2d"])
+    if flags["has_shared"]:
+        exports.append("HqShared")
+    if flags["has_open_url"]:
+        exports.append("HqUrlHelper")
     if flags["has_storage"]:
         exports.append("JavaPrefs")
     if flags["has_functions"]:
@@ -811,7 +1008,7 @@ def generate_project(ir, output_dir, sdk_version="6.0.0(20)"):
     write("entry/src/main/resources/base/element/string.json", {"string": [{"name": "app_name", "value": "HongQian Migrated"}, {"name": "module_desc", "value": "APK-only migration prototype"}]})
     write("entry/src/main/resources/base/element/color.json", {"color": [{"name": "start_window_background", "value": "#FFFFFF"}]})
     write("entry/src/main/resources/base/profile/main_pages.json", {"src": main_pages})
-    if ir.get("storage"):
+    if ir.get("storage") or _has_kind_or_type(ir, lambda d: d.get("op") == "open_url"):
         entry_ability = (
             "import { AbilityConstant, common, UIAbility, Want } from '@kit.AbilityKit';\n"
             "import { window } from '@kit.ArkUI';\n\n"
