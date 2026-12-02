@@ -124,3 +124,9 @@ AI核验全部布局/PNG/HAP哈希、编写复现文档和本地证据包；用�
   3. 设计并实现通用受限本地存储与配套能力（`SharedPreferences` → `@kit.ArkData` `preferences` + `flushSync()`、`onPause` → `onPageHide`、显式警告的 `onSaveInstanceState`/`Bundle` 边界、`NumberPicker`、`RelativeLayout`、常量 `BuildConfig`、同包纯静态工具类、`long`、`StringBuilder`、US `format_fixed`），同时新增自建 `storage_note` 回归夹具与 17 项测试（保留 `pytest-after-impl-v1` 和 `pytest-full-v1` 两次中间失败）。
   4. 扩展 `scripts/verify_apk_case.py` 支持 `select`、`pause`（Home 切后台确认）、`restart`（`aa force-stop` 后不清理数据冷重启读回）与 `bm clean -n <bundle> -d`；在已有 `HongQian_API26` 模拟器完成 `ND Filter 1.0`（保留 `ndfilter-emulator-v1` 守护进程退出失败，新目录 `ndfilter-emulator-v2` 7 组 / 55 快照 / 13 次冷重启全部通过）与自建 `storage-note.apk`（1 组 / 11 快照 / 4 次冷重启全部通过），并独立复核全部 66 份布局、66 张 PNG、HAP 哈希与报告快照。
 - 仍未声称完成的范围：开发者签名、物理真机运行、Android 真机对照、配置变更 `Bundle` 恢复、多页面迁移及通用安卓兼容均未验收；本轮结果均由 AI 辅助实现并经自动化脚本验证，仍需参赛队人工复核。
+
+### 2026-12-02 续记：多页面显式 `Intent` 导航、跨页参数与操作台诊断补齐
+
+- 工具与模型：Antigravity（Gemini 4 模型），在用户指示“继续推进”后基于 `feat/local-storage-migration` 新建功能分支 `feat/multi-page-navigation`。
+- 外部多 Activity 筛选诚实记录：对 F-Droid Main 与 F-Droid Archive 121 份小型 APK 及多份典型样本（`com.tmendes.dadosd`、`Bodha Converter`、`KanaDrill`、`PhoneFoneFun`、`CEToolbox`、`Score Tarot`、`Units` 等）做筛选与 JADX 检查；现有外部多 Activity 应用均依赖 `Random`、剪贴板、`Toast`、`Spinner`、`PreferenceActivity`、`ListView` 或 `AppCompat`，未改写或删减任何上游应用来凑通过，外部多 Activity 真实案例当前为 0。
+- AI 实现与验证：扩展 IR、前端、多页 ArkUI 路由代码生成（`HqRuntime.ets` + `Index.ets` + `Page_<id>.ets` + `main_pages.json` + `getUIContext().getRouter()`）、`onResume()` → `onPageShow()`、`verify_apk_case.py` 多页与系统返回键支持、以及操作台中文诊断提示；构建自建两页回归 `multipage-ledger.apk`（保留 `convert-first` 原始阻塞与 `pytest-v1` 中 JADX `(Class<?>)` 转换 `Cast.selectors` 首次失败）。最新全套 324 项测试与 7 组主机对照通过；`multipage-ledger.apk` 在 OpenHarmony-7.0.0.105 模拟器完成 15/15 界面状态（含跨页传参、`finish()`、系统返回键、`onPageShow` 刷新及 2 次冷重启读回），15 份布局与 15 张 PNG 独立审计通过（明确标注为自建回归，不计入外部真实应用）。

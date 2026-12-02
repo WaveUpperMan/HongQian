@@ -55,3 +55,16 @@
 - 独立事后复核：`artifacts/storage-20261202/milestone-audit-v1/audit.json`（退出码 `0`，SHA-256 `0e459dab3b25d973b0533077a57232d98fd24f94247faf912f2301d1e28c4603`）逐一重读两份 `summary.json`、两份不可变转换报告快照、两份 HAP 哈希、全部 66 份实时布局 JSON 与 66 张 PNG（1320 × 2232）哈希、12 次切后台离屏确认与 17 次冷重启读回，全部一致通过。
 - 仍未验收项：开发者签名、物理鸿蒙真机、Android 真机运行及双端设备等价、`onSaveInstanceState` 配置变更恢复、多页面迁移。
 - 机器可读索引见 `records/2026-12-02/evidence-index.json`。
+
+## 6. 续推：多页面显式 `Intent` 导航、跨页传参与操作台诊断补齐（分支 `feat/multi-page-navigation`）
+
+- **外部多 Activity 筛选结论**：在已有 F-Droid Main 与 F-Droid Archive 索引中筛选 121 份 <120KB 及多份经典无权限 APK（如 `com.tmendes.dadosd_4.apk`、`byrne.utilities.converter_1.apk`、`com.jorgecastillo.kanadrill_9.apk`、`com.quaap.phonefonefun_13.apk`、`com.github.cetoolbox_1.apk`、`fr.pssoftware.scoretarot_20.apk`、`info.staticfree.android.units_8.apk`），JADX 检查确认这些外部多 Activity 样本均同时依赖 `Random`、剪贴板、`Toast`、`Spinner`、`PreferenceActivity`、`ListView` 或 `AppCompat`。遵循项目原则，不删改任何上游应用源码来凑通过，当前外部真实多页面案例仍记为 0。
+- **自建两页回归与首轮阻塞**：构建自建两页 + 本地存储回归夹具 `fixtures/android/multipage_ledger`（`scripts/build_multipage_fixture.py`，生成 `artifacts/multipage-20261202/build-v1/multipage-ledger.apk`，SHA-256 `b9810e13a45131e196a7261257cd67f604479234daa8790b26ec01fd6790e1e2`），先冻结独立预期 `ui-oracle.json`（SHA-256 `aadea3ce5168850360847cf328da47f20f6e35cf4c34d7bfb37a55692ac4411b`），并用未修改转换器保留首轮阻塞 `artifacts/multipage-20261202/convert-first`（退出码 `2`：`Exactly one Activity supported`）。
+- **核心扩展**：
+  - `semantics.py` / `frontend.py` / `codegen.py`：支持 2~16 个直接继承 `android.app.Activity` 的页面（须恰有 1 个 `MAIN`/`LAUNCHER` 入口，次级页允许 `exported="false"`）、显式 `new Intent(this, TargetActivity.class)`（兼容 JADX `(Class<?>)` 强转）、`putExtra(String, int|String|boolean)`、`startActivity`、`getIntent().getStringExtra/getIntExtra/getBooleanExtra`、`finish()` 与 `onResume()`；生成共享 `HqRuntime.ets`、`pages/Index.ets`、`pages/Page_<id>.ets` 与完整 `main_pages.json`，映射到 `this.getUIContext().getRouter().pushUrl/getParams/back` 与 `onPageShow()`。隐式 Intent、未声明目标、未启动 Intent、`startActivityForResult`、非常规 Flag 全部阻塞。
+  - `scripts/verify_apk_case.py`：支持多页步骤级 `page` 校验与系统返回键 `{"type": "back"}`（`KEYCODE_BACK = 2`）。
+  - `scripts/workbench_ui/app.js`：补齐 `INSTANCE_STATE_COLD_START_ONLY`、`LOCALE_US_DECIMAL_FORMAT`、`DEFAULT_RESOURCE_CONFIG_ONLY`、`INTENT_STRING_EXTRA_EMPTY_DEFAULT` 的中文展示。
+- **中间失败保留**：`artifacts/multipage-20261202/pytest-v1`（退出码 `1`，323 passed / 1 failed）捕获 JADX 在真实 DEX 中输出 `(Class<?>) DetailActivity.class` 时 `javalang.tree.Cast` 无 `.selectors` 属性；改为 `getattr(node, "selectors", None)` 后，`pytest-v2`（退出码 `0`）**`324 passed in 51.77s`**，旧 7 组主机对照 `artifacts/multipage-20261202/legacy-host-v1` 全部通过。
+- **真实鸿蒙模拟器多页 + 持久化验收（自建回归，单列，不计入外部应用）**：
+  - 工程生成、主机对照（15/15）、未签名 HAP 构建（`passed_build_unsigned`，HAP SHA-256 `4e0af8d3e5dffe53a3d2ac2269de3959d7557cc9534f526477f4ad797e1699b6`）、OpenHarmony-7.0.0.105 模拟器安装与多页面行为验收（`D:/HarmonyTools/evaluation/20261202/multipage-emulator-v1`，退出码 `0`）：**1 组 / 15 快照全部通过**（覆盖 UTF-8 字符串+整数+布尔三类 `Intent` 传参、次页状态修改与 `SharedPreferences` 写入、`finish()` 返回自动触发首页 `onPageShow` 刷新、取消返回、系统返回键 `KEYCODE_BACK`、清空与 **2 次 `aa force-stop` 冷重启读回**，共 129 条 HDC 命令）。
+  - 事后独立审计 `artifacts/multipage-20261202/milestone-audit-v1/audit.json`（SHA-256 `8923fa3c9a7a01906e8357ae283d26723a0be9902b9c3d1f1df55995deb4620e`）逐一核验全部 15 份布局 JSON、15 张 PNG、HAP 哈希与报告快照，全部通过。索引见 `records/2026-12-02/multipage-evidence-index.json`。

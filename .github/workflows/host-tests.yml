@@ -41,10 +41,13 @@ jobs:
         run: python scripts/run_recorded.py --out ci-logs/listener-build -- python scripts/build_listener_fixture.py --out artifacts/listener-ci
       - name: Build local-storage APK regression fixture
         run: python scripts/run_recorded.py --out ci-logs/storage-build -- python scripts/build_storage_fixture.py --out artifacts/storage-ci
+      - name: Build multi-page APK regression fixture
+        run: python scripts/run_recorded.py --out ci-logs/multipage-build -- python scripts/build_multipage_fixture.py --out artifacts/multipage-ci
       - name: Run host tests
         env:
           HONGQIAN_LISTENER_APK: artifacts/listener-ci/listener-counter.apk
           HONGQIAN_STORAGE_APK: artifacts/storage-ci/storage-note.apk
+          HONGQIAN_MULTIPAGE_APK: artifacts/multipage-ci/multipage-ledger.apk
         run: python scripts/run_recorded.py --out ci-logs/pytest -- python -m pytest -q
       - name: Compare original JVM and generated Node logic (host only)
         run: python scripts/run_recorded.py --out ci-logs/semantics -- python scripts/verify_host_semantics.py

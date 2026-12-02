@@ -82,10 +82,16 @@ def run_logged(command, directory, timeout=180):
     return record
 
 
-def validate_oracle(oracle, ir, expected_apk_sha256):
-    """Validate supplied text expectations; never fill missing values from IR."""
+def _page_controls_map(ir):
     from hongqian.semantics import widgets
 
+    if 'pages' in ir:
+        return {p['id']: widgets(p) for p in ir['pages']}
+    return {None: widgets(ir)}
+
+
+def validate_oracle(oracle, ir, expected_apk_sha256):
+    """Validate supplied text expectations; never fill missing values from IR."""
     if not isinstance(oracle, dict) or oracle.get('schema_version') != '1.0':
         raise ValueError('Expected text oracle schema_version 1.0')
     if oracle.get('source_apk_sha256') != expected_apk_sha256:
@@ -95,7 +101,8 @@ def validate_oracle(oracle, ir, expected_apk_sha256):
     traces = oracle.get('traces')
     if not isinstance(traces, list) or not traces:
         raise ValueError('Oracle requires nonempty independent traces')
-    controls = widgets(ir)
+    is_multipage = 'pages' in ir
+    page_map = _page_controls_map(ir)
     names = set()
     for trace in traces:
         if not isinstance(trace, dict) or not isinstance(trace.get('name'), str) or not trace['name']:
@@ -106,39 +113,51 @@ def validate_oracle(oracle, ir, expected_apk_sha256):
         steps = trace.get('steps')
         if not isinstance(steps, list) or not steps:
             raise ValueError('Each oracle trace requires steps')
+        prev_page = None
         for index, step in enumerate(steps):
             if not isinstance(step, dict):
                 raise ValueError('Oracle step must be an object')
+            if is_multipage:
+                cur_page = step.get('page')
+                if not isinstance(cur_page, str) or cur_page not in page_map:
+                    raise ValueError('Multi-page oracle step requires a valid page ID')
+            else:
+                cur_page = None
+            action_controls = page_map[prev_page] if (is_multipage and index > 0) else page_map[cur_page]
+            text_controls = page_map[cur_page]
             action = step.get('action')
             if index == 0:
                 if action != {'type': 'start'}:
                     raise ValueError('Each trace must begin with one start action')
+                if is_multipage and cur_page != ir['entry_page']:
+                    raise ValueError('Multi-page oracle trace must start on entry_page')
             elif (isinstance(action, dict) and set(action) == {'type', 'target', 'value'}
                   and action['type'] == 'input' and isinstance(action['target'], str) and isinstance(action['value'], str)):
-                if controls.get(action['target'], {}).get('type') != 'input':
+                if action_controls.get(action['target'], {}).get('type') != 'input':
                     raise ValueError('Oracle input target is not an IR input')
             elif (isinstance(action, dict) and set(action) == {'type', 'target'}
                   and action['type'] == 'click' and isinstance(action['target'], str)):
-                node = controls.get(action['target'], {})
+                node = action_controls.get(action['target'], {})
                 if node.get('type') != 'button' or 'on_click' not in node:
                     raise ValueError('Oracle click target is not a bound IR button')
             elif (isinstance(action, dict) and set(action) == {'type', 'target', 'value'}
                   and action['type'] == 'select' and isinstance(action['target'], str)
                   and type(action['value']) is int):
-                node = controls.get(action['target'], {})
+                node = action_controls.get(action['target'], {})
                 if node.get('type') != 'picker' or not (node['min'] <= action['value'] <= node['max']):
                     raise ValueError('Oracle select target is not a valid IR picker/range')
-            elif isinstance(action, dict) and action in ({'type': 'pause'}, {'type': 'restart'}):
+            elif isinstance(action, dict) and action in ({'type': 'pause'}, {'type': 'restart'}, {'type': 'back'}):
                 pass
             else:
                 raise ValueError('Unsupported or repeated oracle action')
             expected = step.get('text')
             if not isinstance(expected, dict) or not expected:
                 raise ValueError('Every oracle step requires nonempty text expectations')
-            if any(not isinstance(key, str) or controls.get(key, {}).get('type') not in TEXT_TYPES
+            if any(not isinstance(key, str) or text_controls.get(key, {}).get('type') not in TEXT_TYPES
                    or not isinstance(value, str) for key, value in expected.items()):
                 raise ValueError('Oracle text requires known text-widget IDs and string values')
-    return controls
+            prev_page = cur_page
+    return page_map[None] if not is_multipage else page_map
 
 
 def actions_for_trace(trace):
@@ -154,6 +173,8 @@ def actions_for_trace(trace):
             actions.append({'select': action['target'], 'value': action['value']})
         elif t == 'pause':
             actions.append({'pause': True})
+        elif t == 'back':
+            actions.append({'back': True})
         elif t == 'restart':
             actions.append({'restart': True})
         else:
@@ -167,9 +188,14 @@ def compare_text_snapshots(steps, snapshots):
     for index, (step, snapshot) in enumerate(zip(steps, snapshots)):
         expected = step['text']
         actual = {key: snapshot.get('text', {}).get(key) for key in expected}
-        observations.append({'step': index, 'action': step['action'], 'expected': expected, 'observed': actual})
-        if expected != actual:
-            mismatches.append({'step': index, 'expected': expected, 'observed': actual})
+        obs = {'step': index, 'action': step['action'], 'expected': expected, 'observed': actual}
+        if 'page' in step:
+            obs['expected_page'] = step['page']
+            obs['observed_page'] = snapshot.get('page')
+        observations.append(obs)
+        if expected != actual or ('page' in step and snapshot.get('page') != step['page']):
+            mismatches.append({'step': index, 'expected': expected, 'observed': actual,
+                               **({'expected_page': step['page'], 'observed_page': snapshot.get('page')} if 'page' in step else {})})
     if len(steps) != len(snapshots):
         mismatches.append({'error': 'snapshot_count', 'expected': len(steps), 'actual': len(snapshots)})
     return {'passed': not mismatches, 'snapshots_expected': len(steps),
@@ -178,11 +204,16 @@ def compare_text_snapshots(steps, snapshots):
 
 
 def compare_host(ir, oracle, output):
-    from hongqian.semantics import run_trace, widgets
+    from hongqian.semantics import run_trace
 
-    all_text = {key for key, node in widgets(ir).items() if node['type'] in TEXT_TYPES}
+    page_map = _page_controls_map(ir)
+    all_text_by_page = {pid: {k for k, n in ctrls.items() if n['type'] in TEXT_TYPES} for pid, ctrls in page_map.items()}
+    is_multipage = 'pages' in ir
     result = {'status': 'failed', 'scope': 'HOST_IR_ONLY', 'state_fields_checked': False,
-              'all_ir_text_widgets_checked': all(set(step['text']) == all_text for trace in oracle['traces'] for step in trace['steps']),
+              'all_ir_text_widgets_checked': all(
+                  set(step['text']) == all_text_by_page[step['page'] if is_multipage else None]
+                  for trace in oracle['traces'] for step in trace['steps']
+              ),
               'traces': [], 'snapshots_checked': 0, 'snapshots_expected': sum(len(t['steps']) for t in oracle['traces'])}
     for trace in oracle['traces']:
         item = {'name': trace['name'], 'passed': False, 'snapshots_checked': 0, 'snapshots_expected': len(trace['steps'])}
@@ -230,7 +261,9 @@ def exercise_emulator(project, build, ir, oracle, output, target, ide, image_met
 
     driver = load_script('verify_harmony_emulator.py', 'apk_case_emulator_driver')
     transport = load_script('validate_sealed_challenges.py', 'apk_case_input_transport')
-    controls = validate_oracle(oracle, ir, ir['source']['sha256'])
+    validate_oracle(oracle, ir, ir['source']['sha256'])
+    page_map = _page_controls_map(ir)
+    is_multipage = 'pages' in ir
     bundle, artifact = verify_build_binding(project, build, ir['source']['sha256'])
     directory = output / 'emulator'
     directory.mkdir(exist_ok=False)
@@ -258,9 +291,9 @@ def exercise_emulator(project, build, ir, oracle, output, target, ide, image_met
         visit(tree)
         return found
 
-    def _select_picker(trace_dir, ident, target_val):
+    def _select_picker(trace_dir, step_controls, ident, target_val):
         import time as _time
-        node = controls[ident]
+        node = step_controls[ident]
         lo, hi = node['min'], node['max']
         labels = node.get('labels')
         tree, layout = device.dump(trace_dir, 'before-select-' + ident)
@@ -334,6 +367,8 @@ def exercise_emulator(project, build, ir, oracle, output, target, ide, image_met
                 device.run('shell', 'aa', 'start', '-a', ability, '-b', bundle, expected='start ability successfully.')
                 for step_index, step in enumerate(trace['steps']):
                     action = step['action']
+                    prev_controls = page_map[trace['steps'][step_index - 1]['page']] if (is_multipage and step_index > 0) else page_map[step['page'] if is_multipage else None]
+                    step_controls = page_map[step['page'] if is_multipage else None]
                     if action['type'] == 'click':
                         device.click(trace_dir, bundle, action['target'])
                     elif action['type'] == 'input':
@@ -345,18 +380,21 @@ def exercise_emulator(project, build, ir, oracle, output, target, ide, image_met
                         else:
                             transport.fill_utf8_file(device, driver, trace_dir, bundle, action['target'], value)
                     elif action['type'] == 'select':
-                        _select_picker(trace_dir, action['target'], action['value'])
+                        _select_picker(trace_dir, prev_controls, action['target'], action['value'])
                     elif action['type'] == 'pause':
                         observed = _pause_to_background(trace_dir, f'step-{step_index:03d}')
                         replay['steps'].append({'step': step_index, 'action': action, **observed})
                         write_json(trace_dir / 'result.json', replay)
                         continue
+                    elif action['type'] == 'back':
+                        # KEYCODE_BACK = 2 per SDK @ohos.multimodalInput.keyCode.d.ts
+                        device.run('shell', 'uitest', 'uiInput', 'keyEvent', 2)
                     elif action['type'] == 'restart':
                         device.run('shell', 'aa', 'force-stop', bundle, expected='force stop process successfully.')
                         device.run('shell', 'aa', 'start', '-a', ability, '-b', bundle, expected='start ability successfully.')
-                    expected = {ident: (DEVICE_TYPES[controls[ident]['type']], value) for ident, value in step['text'].items()}
+                    expected = {ident: (DEVICE_TYPES[step_controls[ident]['type']], value) for ident, value in step['text'].items()}
                     observed = device.wait_texts(trace_dir, bundle, expected, f'step-{step_index:03d}')
-                    replay['steps'].append({'step': step_index, 'action': action, **observed})
+                    replay['steps'].append({'step': step_index, 'action': action, **({'page': step['page']} if is_multipage else {}), **observed})
                     if action['type'] == 'restart':
                         result['persistence_restarts_verified'] += 1
                     write_json(trace_dir / 'result.json', replay)
