@@ -3,6 +3,9 @@
   "scope": "Bounded multi-page explicit Intent navigation (pushUrl/getParams/back) + onResume/onPageShow + cross-page SharedPreferences; self-authored binary DEX regression (not an external real app)",
   "branch": "feat/multi-page-navigation",
   "stacked_on_commit": "46528f4",
+  "code_commit": "dc60b8cf711097412ad94957bba5f5c10354e156",
+  "package": "output/deliverables/HongQian-20261202-multipage-evidence.zip",
+  "package_receipt": "records/2026-12-02/multipage-package-receipt.json",
   "external_multipage_screening": {
     "fdroid_apks_screened": 121,
     "external_multipage_migrated_count": 0,
