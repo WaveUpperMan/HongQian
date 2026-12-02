@@ -113,3 +113,30 @@ AI核验全部布局/PNG/HAP哈希、编写复现文档和本地证据包；用�
 ### 2026-11-11 本地图形操作台
 
 用户要求继续项目。AI 核对交接、Git 和旧包回执后，选择浏览器作为本机界面，复用 CLI 和 HDC，实现文件导入、阶段诊断、工程与 HAP 下载、模拟器启动和独立任务留痕。AI 编写浏览器验收脚本及十项主机回归，操作已安装的 Chrome 和鸿蒙模拟器，检查桌面与窄屏截图，并归档两轮运行。Service 和 JNI 案例用于核对阻塞。实际操作由自动化完成，队员人工使用反馈待收集。
+
+### 2026-12-02 单页面本地存储迁移与真实开源 APK 持久化验收
+
+- 工具与模型：Antigravity（Gemini 4 模型，由用户在本机启动并授权推进）。
+- 人工决策与授权：用户指令接手项目并沿 `HANDOFF.md` 研究单页面应用的本地存储迁移；在启动已有 `HongQian_API26` 模拟器遇到 2026-11-25 更新后的 HarmonyOS 软件许可与服务协议确认提示时，AI 停止并保留阻塞日志，由用户明确回复“那就继续吧，授权”后才按用户确认继续启动。
+- AI 辅助范围：
+  1. 核对 Git、基线 `doctor` 与 294 项基线测试，扫描本地已有候选与 F-Droid / F-Droid Archive 索引，选定并核验第二个真实外部开源 APK——Apache-2.0 许可的 **ND Filter 1.0**（`org.kaziprst.android.ndfilter_1.apk`），保留未改代码时的首次转换失败（`ndfilter-convert-first`）。
+  2. 先于转换器实现编写独立 JDK 21 参考脚本 `fixtures/external/nd_filter_10/build_reference.py` 并冻结预期；发现 JADX 对 XML `\"` 再转义问题后用 `aapt2 dump resources` 核实，保留 v1 参考目录并在 v2 复冻（7 组 / 55 快照 + 825 网格）。
+  3. 设计并实现通用受限本地存储与配套能力（`SharedPreferences` → `@kit.ArkData` `preferences` + `flushSync()`、`onPause` → `onPageHide`、显式警告的 `onSaveInstanceState`/`Bundle` 边界、`NumberPicker`、`RelativeLayout`、常量 `BuildConfig`、同包纯静态工具类、`long`、`StringBuilder`、US `format_fixed`），同时新增自建 `storage_note` 回归夹具与 17 项测试（保留 `pytest-after-impl-v1` 和 `pytest-full-v1` 两次中间失败）。
+  4. 扩展 `scripts/verify_apk_case.py` 支持 `select`、`pause`（Home 切后台确认）、`restart`（`aa force-stop` 后不清理数据冷重启读回）与 `bm clean -n <bundle> -d`；在已有 `HongQian_API26` 模拟器完成 `ND Filter 1.0`（保留 `ndfilter-emulator-v1` 守护进程退出失败，新目录 `ndfilter-emulator-v2` 7 组 / 55 快照 / 13 次冷重启全部通过）与自建 `storage-note.apk`（1 组 / 11 快照 / 4 次冷重启全部通过），并独立复核全部 66 份布局、66 张 PNG、HAP 哈希与报告快照。
+- 仍未声称完成的范围：开发者签名、物理真机运行、Android 真机对照、配置变更 `Bundle` 恢复、多页面迁移及通用安卓兼容均未验收；本轮结果均由 AI 辅助实现并经自动化脚本验证，仍需参赛队人工复核。
+
+### 2026-12-02 续记：多页面显式 `Intent` 导航、跨页参数与操作台诊断补齐
+
+- 工具与模型：Antigravity（Gemini 4 模型），在用户指示“继续推进”后基于 `feat/local-storage-migration` 新建功能分支 `feat/multi-page-navigation`。
+- 外部多 Activity 筛选诚实记录：对 F-Droid Main 与 F-Droid Archive 121 份小型 APK 及多份典型样本（`com.tmendes.dadosd`、`Bodha Converter`、`KanaDrill`、`PhoneFoneFun`、`CEToolbox`、`Score Tarot`、`Units` 等）做筛选与 JADX 检查；现有外部多 Activity 应用均依赖 `Random`、剪贴板、`Toast`、`Spinner`、`PreferenceActivity`、`ListView` 或 `AppCompat`，未改写或删减任何上游应用来凑通过，外部多 Activity 真实案例当前为 0。
+- AI 实现与验证：扩展 IR、前端、多页 ArkUI 路由代码生成（`HqRuntime.ets` + `Index.ets` + `Page_<id>.ets` + `main_pages.json` + `getUIContext().getRouter()`）、`onResume()` → `onPageShow()`、`verify_apk_case.py` 多页与系统返回键支持、以及操作台中文诊断提示；构建自建两页回归 `multipage-ledger.apk`（保留 `convert-first` 原始阻塞与 `pytest-v1` 中 JADX `(Class<?>)` 转换 `Cast.selectors` 首次失败）。最新全套 324 项测试与 7 组主机对照通过；`multipage-ledger.apk` 在 OpenHarmony-7.0.0.105 模拟器完成 15/15 界面状态（含跨页传参、`finish()`、系统返回键、`onPageShow` 刷新及 2 次冷重启读回），15 份布局与 15 张 PNG 独立审计通过（明确标注为自建回归，不计入外部真实应用）。
+
+### 2026-12-02 续记：第 3 个真实外部开源 APK（Rule of Three 1.0.1）与浏览器操作台端到端验收
+
+- 工具与模型：Antigravity（Gemini 4 模型），在用户指示“123都做”后基于 `feat/multi-page-navigation` 新建分支 `feat/reactive-form-migration` 推进三项任务。
+- AI 辅助范围：
+  1. **第 3 个真实外部开源 APK 选型与冻结**：在本地 F-Droid Archive 缓存索引中筛选并核验 Apache-2.0 许可的 **Rule of Three 1.0.1**（`de.steinpfeffer.rdt_1.apk`，23,895 字节，SHA-256 `b24ceb8f...`，上游 `github.com/jufickel/rdt` tag `v1.0.1`），通过 `apksigner` 核验 F-Droid 签名证书，原位保留未改动转换器首次失败（`rdt-convert-v1`，退出码 `2`），并在修改转换器前以 JDK 21（`Locale.US`）重编译 APK 反编译源码独立冻结 5 组 / 43 快照行为预期（`fixtures/external/rule_of_three_101/ui-oracle.json`）。
+  2. **通用响应式表单与数值能力实现**：新增 `src/hongqian/decimal_math.py`（实现 `JavaBigDecimal` / `MathContext.DECIMAL64` 与 US `DecimalFormat` 并与 JDK 21 / Node 三方逐位对照通过），扩展 `helper_classes.py`（不可变 `PureValueHelper`）、`semantics.py`、`frontend.py`、`codegen.py`、`verify_apk_case.py`（支持控件 `enabled` 断言校验）与 `workbench_ui/app.js`（新增 `EMPTY_OPTIONS_MENU_IGNORED` 中文说明）；新增 `tests/test_reactive_forms.py` 16 项单元与失闭测试。原位保留 `rdt-host-build-v2`（泛型 `Set` 解析阻塞）、`rdt-host-build-v3`（ArkTS `Object.is` 限制与字面量相等类型警告）、`pytest-v1`（环境变量路径编码失败）及 `rdt-emulator-v1`（冷启动首次锁屏 `Error Code:10106102`，随后 35/35 通过）四次中间失败。修复后全套测试 **340 passed**、7 组历史主机对照通过；`rdt-emulator-v2` 在 OpenHarmony-7.0.0.105 模拟器完成全部 5 组 / 43 快照、602 次 `enabled` 断言通过，独立审计 43 份布局与 43 张 PNG 全部通过。
+  3. **本地浏览器操作台端到端验收**：启动 `scripts/workbench.py`（`http://127.0.0.1:8767/`，任务目录 `D:/HarmonyTools/workbench/runs-20261202`），委派内置浏览器子代理依次上传 **ND Filter 1.0**、**Rule of Three 1.0.1** 与 **multipage-ledger.apk**，逐一完成预检、工程生成（核对全部中文诊断提示）、未签名 HAP 构建、模拟器安装与可见窗口启动（`scope: emulator_window_visible`）及 `390×844` 窄屏无水平溢出核验；随后在宿主端通过 HTTP 实测下载全部 3 份工程 ZIP、未签名 HAP 与 `1320×2232` 截图并逐字节核验 SHA-256（索引见 `records/2026-12-02/workbench-evidence-index.json`）。
+  4. **协作与后续路线**：更新文档、日志、索引与 `HANDOFF.md` 中的开发者签名及物理真机验收核查清单；按仓库协作流程核对 CI 与合并。
+- 仍未声称完成：开发者签名、物理鸿蒙真机、Android 真机对比、通用安卓兼容与外部真实多页面应用均未验收。

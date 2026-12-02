@@ -1,0 +1,46 @@
+{
+  "date_local": "2026-12-02",
+  "candidate": "Rule of Three",
+  "versionName": "1.0.1",
+  "versionCode": 1,
+  "package": "de.steinpfeffer.rdt",
+  "activity": "de.steinpfeffer.rdt.MainActivity",
+  "repository": "https://github.com/jufickel/rdt",
+  "upstream_tag": "v1.0.1",
+  "upstream_tag_object": "563863fbecb1126932683c80cc01368f8f973035",
+  "upstream_commit": "2be9689d45320284b895841f7d967a96dd106db0",
+  "license": "Apache-2.0",
+  "license_file_url": "https://raw.githubusercontent.com/jufickel/rdt/master/LICENSE",
+  "license_sha256": "eb3d7b5485466acbd81f2b496f595ab637d2792e268206b27d99e793bdb67549",
+  "distribution_kind": "Official F-Droid Archive signed release APK built from upstream source; not rebuilt or modified by HongQian",
+  "fdroid_archive_index": "https://f-droid.org/archive/index-v1.jar",
+  "selected_input": {
+    "apk_name": "de.steinpfeffer.rdt_1.apk",
+    "source_url": "https://f-droid.org/archive/de.steinpfeffer.rdt_1.apk",
+    "bytes": 23895,
+    "sha256": "b24ceb8f12ab00ba125a565cc01368f8f973035d019fedab50c97b15f2709629",
+    "fdroid_signer_cert_sha256": "e79b2696bfbd0e69a7ef3668401a5611ae389c3478bdcbe2c5d9f8b7824c90a8",
+    "min_sdk_version": 15,
+    "target_sdk_version": 19
+  },
+  "selected_reason": "23.9KB real published Apache-2.0 single-Activity reactive form utility on F-Droid Archive with GridLayout, Space, dynamic setEnabled state transitions, live TextWatcher unit mirroring and dirty-set validation, OnFocusChangeListener DecimalFormat formatting/parsing, and immutable BigDecimal calculator helper; zero permissions, zero native libraries, single DEX, and no AndroidX/AppCompat dependencies.",
+  "first_conversion": {
+    "inspect_execution": "artifacts/ext3-20261202/rdt-inspect-v1/execution.json",
+    "convert_execution": "artifacts/ext3-20261202/rdt-convert-v1/execution.json",
+    "convert_returncode": 2,
+    "blocker": "Helper class must not extend/implement or declare constructors: RuleOfThreeCalculator",
+    "native_project_generated": false,
+    "hap": "not_run"
+  },
+  "additional_needed_capabilities": [
+    "GridLayout and Space layout elements, android:enabled initial state, and <requestFocus/> marker",
+    "Dynamic widget enabled state (setEnabled(boolean)) and programmatic focus transitions (requestFocus())",
+    "Bounded TextWatcher (afterTextChanged) synchronous reactive callbacks and View.OnFocusChangeListener (onFocusChange)",
+    "Bounded widget-ID Set state (HashSet<TextView> with add/remove/isEmpty/containsAll) and widget reference equality/parameters",
+    "Bounded DecimalFormat (getInstance under US locale scope, setMinimumFractionDigits, format, parse with ParseException fallback)",
+    "Bounded immutable value helper classes (private final fields, constructor-only initialization, pure BigDecimal/MathContext.DECIMAL64 arithmetic)",
+    "Empty no-op onCreateOptionsMenu(Menu) returning true (standard Android Activity boilerplate) with explicit diagnostic"
+  ],
+  "signature_verification": "Original APK v1 JAR signature verified with Android apksigner against F-Droid signer certificate SHA-256 e79b2696bfbd0e69a7ef3668401a5611ae389c3478bdcbe2c5d9f8b7824c90a8 (artifacts/ext3-20261202/rdt-signature).",
+  "source_oracle_boundary": "Study inspected F-Droid Archive metadata, upstream Apache-2.0 source, and fresh APK JADX decompilation. Converter receives only the APK path and never reads upstream sources or frozen expectations. Not a blind test."
+}

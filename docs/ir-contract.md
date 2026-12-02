@@ -22,21 +22,82 @@ sources are test oracles, never converter inputs. Missing semantics are blockers
 }
 ```
 
-UI types: column, row, text, button, input. IDs must be unique identifiers.
+UI types: column, row, text, button, input, picker. IDs must be unique identifiers.
 Both XML clicks and supported anonymous Button listeners normalize to `on_click`
 and a handler. Listener callbacks are not executed during startup; captured widget
 bindings must remain stable. Listener registration itself adds no state operation.
-Input widgets have optional initial `text`. Only column/row have children.
-State types: int, string. Integers follow signed Java int32 semantics.
-Operations: assign(state), set_text(widget), if(condition, then[], else[]),
-try(body[], catch[]). The latter models one unused `java.lang.Exception` catch,
+`NumberPicker` normalizes to `picker` with `min <= initial <= max`, optional
+string `labels` (length `max - min + 1`), and optional `on_change` pointing to a
+handler declaring `"param"` with `"param_type": "int"`. Picker auxiliary IDs
+(`<id>_dec`, `<id>_inc`, `<id>_picker`) must not collide with layout IDs.
+Input widgets have optional initial `text` and optional `hint`. Leaf widgets (`text`, `button`, `input`, `picker`) support optional `enabled` (boolean, default `true`); `text`, `button`, `input` also support optional `initial_focus` (at most one per page), `on_text_changed` (zero-arg handler invoked synchronously on text updates), and `on_focus_change` (handler declaring `"param"` with `"param_type": "bool"` invoked synchronously on focus transitions). Only column/row have children.
+State types: `int`, `string`, `bool`, and `string_set` (unique string set initialized to a list of strings, used for bounded `HashSet<TextView|String>` tracking). Pure helper expressions and functions additionally support signed Java int64 `long` and exact finite `decimal` (`BigDecimal`) semantics.
+Optional top-level IR sections:
+- `storage`: `[{"store": "<name>", "kind": "preferences"}]` (nonempty UTF-8
+  store name <= 200 bytes without `/`, `\`, `..`, or NUL).
+- `arrays`: `{"<name>": {"element_type": "int|double|string", "values": [...]}}`
+  for validated static final 1D constant arrays in pure helper classes.
+- `functions`: acyclic, definitely-returning pure static helper functions
+  `[{"name", "params", "return_type", "operations"}]` that cannot access Activity
+  state, widgets, or storage.
+- `on_pause`: activity operations mapped from `Activity.onPause()`, emitted as
+  ArkUI `onPageHide()` on `@Entry struct Index`.
+- `on_resume`: activity operations mapped from `Activity.onResume()`, emitted as
+  ArkUI `onPageShow()`.
+- `on_save_instance_state`: bounded scalar `Bundle.put*` entries recognized from
+  `Activity.onSaveInstanceState(Bundle)` with explicit warning
+  `INSTANCE_STATE_COLD_START_ONLY`.
+- `entry_page` & `pages`: optional multi-page extension (`2..16` pages) when an
+  APK declares multiple direct `android.app.Activity` subclasses with exactly one
+  `MAIN`/`LAUNCHER` entry Activity. Each page entry owns its own `id`, `activity`,
+  `ui`, `state`, `on_start`, optional `on_resume`/`on_pause`/`on_save_instance_state`,
+  and `handlers`, while sharing app-level `storage`, `arrays`, and `functions`.
+  Codegen emits `pages/HqRuntime.ets`, `pages/Index.ets` (entry page), and
+  `pages/Page_<id>.ets` (secondary pages) registered in `main_pages.json`.
+
+Operations: assign(state), set_text(widget), set_enabled(widget, bool_expr),
+request_focus(widget), set_picker(picker),
+set_add(string_set, string_expr), set_remove(string_set, string_expr), set_clear(string_set),
+local_decl(name, type, expr), local_assign(name, expr),
+return(expr, pure functions only), return_void(Activity handlers only),
+pref_commit(store, edits[]), navigate(target, params[]), finish,
+if(condition, then[], else[]), try(body[], catch[]).
+`navigate` models explicit `new Intent(this, TargetActivity.class)` with typed
+`putExtra(String, int|String|boolean)` and `startActivity(intent)`, mapped to
+HarmonyOS `this.getUIContext().getRouter().pushUrl({ url, params })` with type-tagged
+parameter keys (`i:`, `s:`, `b:`). Implicit intents, undeclared target Activities,
+unlaunched intents, `startActivityForResult`, and flags must block. `finish` models
+`Activity.finish()`, mapped to `this.getUIContext().getRouter().back()`.
+`pref_commit` models an atomic `SharedPreferences.Editor` transaction
+(`clear`, `remove(key)`, `put(key, value_type, value)`) committed by `.commit()` or
+`.apply()`. Uncommitted editor writes, non-zero preference modes, and dynamic
+store names must block. On HarmonyOS, `pref_commit` maps each validated store
+name via a deterministic ASCII prefix (`hq_pref_<sha256[:16]>`) to
+`@kit.ArkData` `preferences.getPreferencesSync` + `putSync`/`deleteSync`/`clearSync`
++ `flushSync()`.
+`try` models one unused `java.lang.Exception` catch,
 without resources/finally; preceding successful effects remain after an error.
-Expressions: literal(value int/finite-double/string/bool), state(name), input(id),
+Expressions: literal(value int/finite-double/string/bool), long_literal(int64),
+state(name), local(name), input(id), widget_text(id), picker_value(id), array_get(array, index),
+string_len(expr), string_is_empty(expr), string_eq(left, right),
+set_is_empty(set), set_contains(set, expr), set_contains_all(set, other),
+decimal_format(expr, min_fraction_digits, max_fraction_digits, grouping),
+decimal_parse(expr, grouping), parse_double_general(expr),
+bd_from_double(expr), bd_op(+|-|*|/, left, right, precision 0|16),
+bd_strip_zeros(expr), bd_to_double(expr), try_expr(try, catch),
+call(function, args[]), cast(target_type, expr), ternary(condition, then, else),
+format_fixed(decimals 0..6, expr), pref_get(store, key, value_type, default),
+has_saved_state, saved_state_get(key, value_type, default),
+intent_extra(key, value_type, default),
 binary(operator + - * / % == != < <= > >= && ||, left, right),
 unary(operator - !, operand), to_string(expr), parse_int(expr), parse_double(expr).
+`intent_extra` models `getIntent().getStringExtra(k)` (default `""` with warning
+`INTENT_STRING_EXTRA_EMPTY_DEFAULT`), `getIntExtra(k, def)`, and `getBooleanExtra(k, def)`,
+read via `HqRouteHelper` from `this.getUIContext().getRouter().getParams()`.
 String concatenation uses operator + when either operand is string.
 `input(id)` is the current input widget string, not its initial value.
 `set_text` evaluates its expression once and updates that widget's stored string.
+`set_picker` clamps to `[min, max]` without invoking `on_change`.
 `if` keys are condition, then, else. Unknown forms must raise a blocker.
 `parse_double` requires a direct input whose widget declares `input_filter:
 "digits"`; arbitrary string expressions must block. Only ASCII digits and empty
@@ -44,21 +105,38 @@ input are in this domain. Empty input throws; long digit strings may overflow to
 infinity. This does not implement the full Java `Double.parseDouble` grammar.
 The frontend rejects signed/decimal input modes instead of silently dropping them.
 Double arithmetic uses binary64, including NaN/infinity/signed zero; converting a
-double to text follows the bounded JDK 21 reference checks. This is tested, not a
-proof for every Android runtime or every binary64 value. State fields stay int/string.
+double to text follows the bounded JDK 21 reference checks. `format_fixed`
+models bounded `String.format("%.Nf", double)` (`N` in `0..6`) under dot-decimal
+US formatting (`LOCALE_US_DECIMAL_FORMAT` warning). Narrowing `(int)`/`(long)`
+casts follow JLS §5.1.3 clamping/truncation. This is tested, not a
+proof for every Android runtime or every binary64 value. State fields stay int/string/bool.
 An input action replaces the widget text; digits controls filter non-ASCII digits.
 Native UI input/IME edit sequences outside the tested domain are not proved equivalent.
 
-TableLayout/TableRow normalize to column/row without spanning. Table column sizes,
-themes and padding are approximate and receive a cosmetic-fidelity warning.
+TableLayout/TableRow, RelativeLayout, and GridLayout (grouping children by
+`layout_row`/`layout_column` and skipping cosmetic `Space` nodes) normalize to
+column/row without spanning or relative positioning. Sizes, themes, margins,
+positioning and padding are approximate and receive a cosmetic-fidelity warning
+(`COSMETIC_LAYOUT_ONLY`). Alternate resource qualifiers (such as `layout-land`
+or non-default locale `values-*`) receive `DEFAULT_RESOURCE_CONFIG_ONLY`.
+Empty no-op `onCreateOptionsMenu(Menu)` returning a boolean literal receives
+`EMPTY_OPTIONS_MENU_IGNORED` (non-empty menus with inflation still block).
 Activity `implements View.OnClickListener` binds `this` only during startup;
-the callback parameter must be unused. Private zero-argument void helpers are
-expanded with recursion/depth checks. A scalar private-field compiler bridge is
-accepted only after proving its whole signature/body and discarded-return call;
-the name or synthetic comment is never evidence of its meaning.
+the callback parameter must be unused. Private zero-argument or single-widget
+void helpers (and JADX-promoted public helpers proven to be called from an
+anonymous/inner listener of the same Activity, excluding lifecycle overrides)
+are expanded with recursion/depth checks. Constant-only `BuildConfig.java`,
+same-package stateless static helper classes (`PureStaticHelper`), and
+immutable value helper classes (`PureValueHelper`: `private final` fields
+initialized 1-to-1 in a single constructor, pure deterministic `BigDecimal`
+methods, optional pure `toString()`) are accepted only when all required helper
+methods are referenced; unreferenced or stateful classes block. A scalar
+private-field compiler bridge is accepted only after proving its whole
+signature/body and discarded-return call; the name or synthetic comment is never
+evidence of its meaning.
 
-No Java float/long fields, null, reflection, native code, network, background
-services, custom views, multidex or platform permissions are supported.
+No Java float fields, SQLite, arbitrary file I/O, null, reflection, native code,
+network, background services, custom views, multidex or platform permissions are supported.
 
 Diagnostic format: {severity: error|warning|info, code, message, location?}.
 Warnings may concern cosmetic attributes only; unknown behavior is an error.

@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/detail_root" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="match_parent">
+  <TextView android:id="@+id/detail_title" android:text="" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+  <TextView android:id="@+id/detail_amount" android:text="" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+  <Button android:id="@+id/add_ten" android:text="+10" android:onClick="addTen" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+  <Button android:id="@+id/confirm_save" android:text="Confirm" android:onClick="confirmSave" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+  <Button android:id="@+id/cancel_back" android:text="Cancel" android:onClick="cancelBack" android:layout_width="match_parent" android:layout_height="wrap_content"/>
+</LinearLayout>

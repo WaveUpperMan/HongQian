@@ -1,0 +1,804 @@
+{
+  "schema_version": "1.0",
+  "case_name": "nd_filter_10",
+  "source_apk_sha256": "741416710eef221e7ebfb07064ee876a810730eb71815bf7070ad106893a6bd0",
+  "reference_scope": "APK_JADX_SOURCE_RECOMPILED_JVM_WITH_NARROW_ANDROID_STUBS_LOCALE_US",
+  "traces": [
+    {
+      "name": "cold_start_pause_restart_fraction",
+      "steps": [
+        {
+          "action": {
+            "type": "start"
+          },
+          "text": {
+            "shutter_value": "1/8000",
+            "nd_value": "ND 0.3 (2)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/4000s"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "shutter_value",
+            "value": 3
+          },
+          "text": {
+            "shutter_value": "1/4000",
+            "nd_value": "ND 0.3 (2)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/2000s"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "nd_value",
+            "value": 2
+          },
+          "text": {
+            "shutter_value": "1/4000",
+            "nd_value": "ND 0.9 (8)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/500s"
+          }
+        },
+        {
+          "action": {
+            "type": "pause"
+          },
+          "text": {
+            "shutter_value": "1/4000",
+            "nd_value": "ND 0.9 (8)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/500s"
+          }
+        },
+        {
+          "action": {
+            "type": "restart"
+          },
+          "text": {
+            "shutter_value": "1/4000",
+            "nd_value": "ND 0.9 (8)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/500s"
+          }
+        }
+      ]
+    },
+    {
+      "name": "unsaved_change_lost_then_saved_decimal_overwrite",
+      "steps": [
+        {
+          "action": {
+            "type": "start"
+          },
+          "text": {
+            "shutter_value": "1/8000",
+            "nd_value": "ND 0.3 (2)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/4000s"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "shutter_value",
+            "value": 2
+          },
+          "text": {
+            "shutter_value": "1/5000",
+            "nd_value": "ND 0.3 (2)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/2500s"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "nd_value",
+            "value": 1
+          },
+          "text": {
+            "shutter_value": "1/5000",
+            "nd_value": "ND 0.6 (4)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/1250s"
+          }
+        },
+        {
+          "action": {
+            "type": "pause"
+          },
+          "text": {
+            "shutter_value": "1/5000",
+            "nd_value": "ND 0.6 (4)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/1250s"
+          }
+        },
+        {
+          "action": {
+            "type": "restart"
+          },
+          "text": {
+            "shutter_value": "1/5000",
+            "nd_value": "ND 0.6 (4)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/1250s"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "shutter_value",
+            "value": 5
+          },
+          "text": {
+            "shutter_value": "1/2500",
+            "nd_value": "ND 0.6 (4)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/625s"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "nd_value",
+            "value": 3
+          },
+          "text": {
+            "shutter_value": "1/2500",
+            "nd_value": "ND 1.2 (16)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/156s"
+          }
+        },
+        {
+          "action": {
+            "type": "restart"
+          },
+          "text": {
+            "shutter_value": "1/5000",
+            "nd_value": "ND 0.6 (4)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/1250s"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "shutter_value",
+            "value": 1
+          },
+          "text": {
+            "shutter_value": "1/6400",
+            "nd_value": "ND 0.6 (4)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/1600s"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "nd_value",
+            "value": 14
+          },
+          "text": {
+            "shutter_value": "1/6400",
+            "nd_value": "ND 3.9 (8192)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1.3s"
+          }
+        },
+        {
+          "action": {
+            "type": "pause"
+          },
+          "text": {
+            "shutter_value": "1/6400",
+            "nd_value": "ND 3.9 (8192)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1.3s"
+          }
+        },
+        {
+          "action": {
+            "type": "restart"
+          },
+          "text": {
+            "shutter_value": "1/6400",
+            "nd_value": "ND 3.9 (8192)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1.3s"
+          }
+        }
+      ]
+    },
+    {
+      "name": "one_second_and_decimal_seconds_restart",
+      "steps": [
+        {
+          "action": {
+            "type": "start"
+          },
+          "text": {
+            "shutter_value": "1/8000",
+            "nd_value": "ND 0.3 (2)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/4000s"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "shutter_value",
+            "value": 0
+          },
+          "text": {
+            "shutter_value": "1/8000",
+            "nd_value": "ND 0.3 (2)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/4000s"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "nd_value",
+            "value": 13
+          },
+          "text": {
+            "shutter_value": "1/8000",
+            "nd_value": "ND 3.6 (4096)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1s"
+          }
+        },
+        {
+          "action": {
+            "type": "pause"
+          },
+          "text": {
+            "shutter_value": "1/8000",
+            "nd_value": "ND 3.6 (4096)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1s"
+          }
+        },
+        {
+          "action": {
+            "type": "restart"
+          },
+          "text": {
+            "shutter_value": "1/8000",
+            "nd_value": "ND 3.6 (4096)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1s"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "nd_value",
+            "value": 14
+          },
+          "text": {
+            "shutter_value": "1/8000",
+            "nd_value": "ND 3.9 (8192)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1.0s"
+          }
+        },
+        {
+          "action": {
+            "type": "pause"
+          },
+          "text": {
+            "shutter_value": "1/8000",
+            "nd_value": "ND 3.9 (8192)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1.0s"
+          }
+        },
+        {
+          "action": {
+            "type": "restart"
+          },
+          "text": {
+            "shutter_value": "1/8000",
+            "nd_value": "ND 3.9 (8192)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1.0s"
+          }
+        }
+      ]
+    },
+    {
+      "name": "whole_seconds_and_exact_minutes_restart",
+      "steps": [
+        {
+          "action": {
+            "type": "start"
+          },
+          "text": {
+            "shutter_value": "1/8000",
+            "nd_value": "ND 0.3 (2)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/4000s"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "shutter_value",
+            "value": 53
+          },
+          "text": {
+            "shutter_value": "25\"",
+            "nd_value": "ND 0.3 (2)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "50s"
+          }
+        },
+        {
+          "action": {
+            "type": "pause"
+          },
+          "text": {
+            "shutter_value": "25\"",
+            "nd_value": "ND 0.3 (2)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "50s"
+          }
+        },
+        {
+          "action": {
+            "type": "restart"
+          },
+          "text": {
+            "shutter_value": "25\"",
+            "nd_value": "ND 0.3 (2)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "50s"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "shutter_value",
+            "value": 54
+          },
+          "text": {
+            "shutter_value": "30\"",
+            "nd_value": "ND 0.3 (2)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1min"
+          }
+        },
+        {
+          "action": {
+            "type": "pause"
+          },
+          "text": {
+            "shutter_value": "30\"",
+            "nd_value": "ND 0.3 (2)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1min"
+          }
+        },
+        {
+          "action": {
+            "type": "restart"
+          },
+          "text": {
+            "shutter_value": "30\"",
+            "nd_value": "ND 0.3 (2)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1min"
+          }
+        }
+      ]
+    },
+    {
+      "name": "minutes_with_seconds_restart",
+      "steps": [
+        {
+          "action": {
+            "type": "start"
+          },
+          "text": {
+            "shutter_value": "1/8000",
+            "nd_value": "ND 0.3 (2)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/4000s"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "shutter_value",
+            "value": 53
+          },
+          "text": {
+            "shutter_value": "25\"",
+            "nd_value": "ND 0.3 (2)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "50s"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "nd_value",
+            "value": 1
+          },
+          "text": {
+            "shutter_value": "25\"",
+            "nd_value": "ND 0.6 (4)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1min 40s"
+          }
+        },
+        {
+          "action": {
+            "type": "pause"
+          },
+          "text": {
+            "shutter_value": "25\"",
+            "nd_value": "ND 0.6 (4)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1min 40s"
+          }
+        },
+        {
+          "action": {
+            "type": "restart"
+          },
+          "text": {
+            "shutter_value": "25\"",
+            "nd_value": "ND 0.6 (4)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1min 40s"
+          }
+        }
+      ]
+    },
+    {
+      "name": "hours_and_minutes_restart",
+      "steps": [
+        {
+          "action": {
+            "type": "start"
+          },
+          "text": {
+            "shutter_value": "1/8000",
+            "nd_value": "ND 0.3 (2)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/4000s"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "shutter_value",
+            "value": 54
+          },
+          "text": {
+            "shutter_value": "30\"",
+            "nd_value": "ND 0.3 (2)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1min"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "nd_value",
+            "value": 14
+          },
+          "text": {
+            "shutter_value": "30\"",
+            "nd_value": "ND 3.9 (8192)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "68h 16min"
+          }
+        },
+        {
+          "action": {
+            "type": "pause"
+          },
+          "text": {
+            "shutter_value": "30\"",
+            "nd_value": "ND 3.9 (8192)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "68h 16min"
+          }
+        },
+        {
+          "action": {
+            "type": "restart"
+          },
+          "text": {
+            "shutter_value": "30\"",
+            "nd_value": "ND 3.9 (8192)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "68h 16min"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "shutter_value",
+            "value": 51
+          },
+          "text": {
+            "shutter_value": "15\"",
+            "nd_value": "ND 3.9 (8192)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "34h 8min"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "nd_value",
+            "value": 11
+          },
+          "text": {
+            "shutter_value": "15\"",
+            "nd_value": "ND 3.0 (1024)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "4h 16min"
+          }
+        },
+        {
+          "action": {
+            "type": "pause"
+          },
+          "text": {
+            "shutter_value": "15\"",
+            "nd_value": "ND 3.0 (1024)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "4h 16min"
+          }
+        },
+        {
+          "action": {
+            "type": "restart"
+          },
+          "text": {
+            "shutter_value": "15\"",
+            "nd_value": "ND 3.0 (1024)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "4h 16min"
+          }
+        }
+      ]
+    },
+    {
+      "name": "reset_persisted_back_to_zero_restart",
+      "steps": [
+        {
+          "action": {
+            "type": "start"
+          },
+          "text": {
+            "shutter_value": "1/8000",
+            "nd_value": "ND 0.3 (2)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/4000s"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "shutter_value",
+            "value": 52
+          },
+          "text": {
+            "shutter_value": "20\"",
+            "nd_value": "ND 0.3 (2)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "40s"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "nd_value",
+            "value": 13
+          },
+          "text": {
+            "shutter_value": "20\"",
+            "nd_value": "ND 3.6 (4096)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "22h 45min"
+          }
+        },
+        {
+          "action": {
+            "type": "pause"
+          },
+          "text": {
+            "shutter_value": "20\"",
+            "nd_value": "ND 3.6 (4096)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "22h 45min"
+          }
+        },
+        {
+          "action": {
+            "type": "restart"
+          },
+          "text": {
+            "shutter_value": "20\"",
+            "nd_value": "ND 3.6 (4096)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "22h 45min"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "shutter_value",
+            "value": 0
+          },
+          "text": {
+            "shutter_value": "1/8000",
+            "nd_value": "ND 3.6 (4096)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1s"
+          }
+        },
+        {
+          "action": {
+            "type": "select",
+            "target": "nd_value",
+            "value": 0
+          },
+          "text": {
+            "shutter_value": "1/8000",
+            "nd_value": "ND 0.3 (2)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/4000s"
+          }
+        },
+        {
+          "action": {
+            "type": "pause"
+          },
+          "text": {
+            "shutter_value": "1/8000",
+            "nd_value": "ND 0.3 (2)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/4000s"
+          }
+        },
+        {
+          "action": {
+            "type": "restart"
+          },
+          "text": {
+            "shutter_value": "1/8000",
+            "nd_value": "ND 0.3 (2)",
+            "shutter_speed_text": "Shutter speed without filter",
+            "nd_value_text": "Filter ND value",
+            "calculated_shutter_speed_message": "Shutter speed with filter",
+            "calculated_shutter_speed": "1/4000s"
+          }
+        }
+      ]
+    }
+  ]
+}
