@@ -1,0 +1,121 @@
+{
+  "date": "2026-12-02",
+  "scope": "Single-page bounded local storage (SharedPreferences -> ArkData preferences) with separate project generation, host semantics, unsigned HAP build, emulator installation, and cold-restart persistence verification",
+  "base_commit": "f076a603584acd7c1e7d69084695805073a0ab5c",
+  "branch": "feat/local-storage-migration",
+  "external_storage_case": {
+    "case_name": "nd_filter_10",
+    "provenance": "external_release",
+    "upstream_metadata": {
+      "path": "fixtures/external/nd_filter_10/case.json",
+      "sha256": "aa3b41e713e3e6ebc2025067e30170360ee88ba06046ba51d3c90d165e2a5fbe"
+    },
+    "frozen_ui_oracle": {
+      "path": "fixtures/external/nd_filter_10/ui-oracle.json",
+      "sha256": "307c60121811701f5420e9ee0d3ac23314056c1a4c11a5049aaadfed9b8c6849"
+    },
+    "reference_scope": "APK_JADX_SOURCE_RECOMPILED_JVM_WITH_NARROW_ANDROID_STUBS_LOCALE_US",
+    "source_apk_sha256": "741416710eef221e7ebfb07064ee876a810730eb71815bf7070ad106893a6bd0",
+    "fdroid_signer_cert_sha256": "3df23a80f015d02268c56a3ce8c0e61ad064d5634cda623f02d4ceab9633b217",
+    "summary_path": "D:\\HarmonyTools\\evaluation\\20261202\\ndfilter-emulator-v2\\summary.json",
+    "summary_sha256": "23f322d480c7c69720faac1088d424b1f19d7231f60dbddaa43bb43ca4fc3f06",
+    "hap_sha256": "dd811bf587a8b47c2b344decd331a5e6d0b97d92e35d265584ea5c1b83ae4ba7",
+    "stages": {
+      "project_generation": "passed_with_explicit_scope_warnings",
+      "host_semantics": "passed (7 traces / 55 snapshots + 825/825 calculation grid)",
+      "harmony_build": "passed_unsigned",
+      "installation": "passed_emulator_unsigned",
+      "emulator_persistence_behavior": "passed_emulator"
+    },
+    "traces": 7,
+    "host_snapshots": 55,
+    "host_grid_pairs": 825,
+    "emulator_snapshots": 55,
+    "png_hashes_rechecked": 55,
+    "actual_layouts_rechecked": 55,
+    "pauses_verified": 12,
+    "persistence_restarts_verified": 13,
+    "device_commands": 379,
+    "device": {
+      "guest_fullname": "OpenHarmony-7.0.0.105",
+      "api_version": "26",
+      "model": "emulator",
+      "boot_completed": "true",
+      "manufacturer": "HUAWEI",
+      "release_type": "Release"
+    },
+    "passed": true
+  },
+  "self_authored_storage_case": {
+    "case_name": "storage_note_self_authored",
+    "provenance": "self_authored_fixture",
+    "external_real_application": false,
+    "source_apk_sha256": "66937f9d8546de2559e8cd2cffeefd35bbeacab72dae523891a530772a10a4c9",
+    "oracle_sha256": "fe3ea011f096489b6048830f973768c9a8d0932273ba602f52ae950d79dfc6a9",
+    "summary_path": "D:\\HarmonyTools\\evaluation\\20261202\\storage-note-emulator-v1\\summary.json",
+    "summary_sha256": "d3b563d9b0b56650b67cbb3eb9cdc4d37da2e02f4b3d97eb6dec5bf2fa11d01c",
+    "hap_sha256": "84d065935a7428c1a9991ebff0578f7a2cf97e2353f2a9d555d10672a2f28818",
+    "stages": {
+      "project_generation": "passed",
+      "host_semantics": "passed (1 trace / 11 snapshots)",
+      "harmony_build": "passed_unsigned",
+      "installation": "passed_emulator_unsigned",
+      "emulator_persistence_behavior": "passed_emulator"
+    },
+    "traces": 1,
+    "host_snapshots": 11,
+    "emulator_snapshots": 11,
+    "png_hashes_rechecked": 11,
+    "actual_layouts_rechecked": 11,
+    "pauses_verified": 0,
+    "persistence_restarts_verified": 4,
+    "device_commands": 97,
+    "device": {
+      "guest_fullname": "OpenHarmony-7.0.0.105",
+      "api_version": "26",
+      "model": "emulator",
+      "boot_completed": "true",
+      "manufacturer": "HUAWEI",
+      "release_type": "Release"
+    },
+    "passed": true
+  },
+  "audit": {
+    "path": "artifacts/storage-20261202/milestone-audit-v1/audit.json",
+    "sha256": "0e459dab3b25d973b0533077a57232d98fd24f94247faf912f2301d1e28c4603"
+  },
+  "local_tests": {
+    "passed": 311,
+    "summary": "311 passed in 40.37s",
+    "raw_log": {
+      "path": "artifacts/storage-20261202/pytest-full-v2/stdout.log",
+      "sha256": "cdc25b8951fa667e2df48cbf638057bc01cdc20d8f5546be291b35254b1defae"
+    }
+  },
+  "legacy_host_comparison": {
+    "path": "artifacts/storage-20261202/legacy-host-v1/summary.json",
+    "sha256": "64669cc534ad1cfcf4a61041e25de0cc20356df2ff5185b7c661cfcc3f0ae0b2",
+    "trace_cases": 7,
+    "passed": true
+  },
+  "previous_milestones": {
+    "power_calculator_behavior": "records/2026-11-06/evidence-index.json",
+    "workbench_window_launch": "records/2026-11-11/workbench-evidence-index.json"
+  },
+  "historical_failures_and_blockers_preserved": [
+    "artifacts/storage-20261202/ndfilter-convert-first",
+    "D:\\HarmonyTools\\evaluation\\20261202\\ndfilter-reference-v1",
+    "artifacts/storage-20261202/pytest-after-impl-v1",
+    "artifacts/storage-20261202/pytest-full-v1",
+    "artifacts/storage-20261202/emulator-launch",
+    "artifacts/storage-20261202/ndfilter-emulator-v1"
+  ],
+  "not_run": [
+    "developer_signing",
+    "physical_harmony_device",
+    "android_device",
+    "cross_device_equivalence",
+    "configuration_change_bundle_restoration",
+    "multi_page_navigation"
+  ]
+}

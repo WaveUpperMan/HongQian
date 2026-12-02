@@ -2,118 +2,476 @@
 
 Generation is not a successful HarmonyOS build. No certificate is embedded.
 """
-from pathlib import Path
+import hashlib
 import json
-from .semantics import validate_ir, widgets, expression_type, JAVA_DIGIT_STARTS
+from pathlib import Path
+import re
 from .floating import ARKTS_DOUBLE
+from .semantics import (
+    JAVA_DIGIT_STARTS,
+    expression_type,
+    validate_ir,
+    widgets,
+)
 
 
 def quoted(value):
     return json.dumps(value, ensure_ascii=False).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 
 
+def store_pref_name(store_name):
+    """Map an arbitrary validated Android preference store name to a safe ArkData Preferences filename."""
+    return "hq_pref_" + hashlib.sha256(store_name.encode("utf-8")).hexdigest()[:16]
+
+
+def _ts_type(ir_type):
+    return {"int": "number", "double": "number", "long": "bigint", "string": "string", "bool": "boolean"}[ir_type]
+
+
+def _has_kind_or_type(node, predicate):
+    if isinstance(node, dict):
+        if predicate(node):
+            return True
+        return any(_has_kind_or_type(v, predicate) for v in node.values())
+    if isinstance(node, list):
+        return any(_has_kind_or_type(v, predicate) for v in node)
+    return False
+
+
 def render_page(ir):
     states, controls = validate_ir(ir)
-    def as_text(e):
-        return ('JavaDouble.text(' if expression_type(e, states, controls) == 'double' else 'String(') + expr(e) + ')'
-    def expr(e):
+    arrays = ir.get("arrays", {})
+    functions = {fn["name"]: fn for fn in ir.get("functions", [])}
+    stores = {entry["store"] for entry in ir.get("storage", [])}
+    has_storage = bool(stores)
+    has_arrays = bool(arrays)
+    has_functions = bool(functions)
+
+    has_double = _has_kind_or_type(
+        ir,
+        lambda d: (
+            d.get("kind") in {"parse_double", "format_fixed"}
+            or (d.get("kind") == "literal" and type(d.get("value")) is float)
+            or (d.get("kind") == "cast" and d.get("target_type") == "double")
+            or d.get("type") == "double"
+            or d.get("element_type") == "double"
+            or d.get("return_type") == "double"
+        ),
+    )
+    has_long = _has_kind_or_type(
+        ir,
+        lambda d: (
+            d.get("kind") == "long_literal"
+            or (d.get("kind") == "cast" and d.get("target_type") == "long")
+            or d.get("type") == "long"
+            or d.get("return_type") == "long"
+        ),
+    )
+
+    def make_env(locals_map, allow_activity=True):
+        return {
+            "locals": locals_map,
+            "stores": stores,
+            "arrays": arrays,
+            "functions": functions,
+            "allow_activity": allow_activity,
+        }
+
+    def type_of(e, env):
+        return expression_type(e, states, controls, env=env)
+
+    def coerce(code, src_t, dst_t):
+        if src_t == dst_t:
+            return code
+        if dst_t == "long":
+            if src_t == "int":
+                return "BigInt(" + code + ")"
+            if src_t == "double":
+                return "JavaLong.fromDouble(" + code + ")"
+        if dst_t == "double":
+            if src_t == "long":
+                return "Number(" + code + ")"
+            if src_t == "int":
+                return code
+        if dst_t == "int":
+            if src_t == "long":
+                return "(Number(BigInt.asIntN(32, " + code + ")) | 0)"
+            if src_t == "double":
+                return "JavaDouble.toInt32(" + code + ")"
+        return code
+
+    def as_text(e, env):
+        t = type_of(e, env)
+        c = expr(e, env)
+        if t == "double":
+            return "JavaDouble.text(" + c + ")"
+        if t == "long":
+            return c + ".toString()"
+        return "String(" + c + ")"
+
+    def expr(e, env):
         kind = e["kind"]
-        if kind == "literal": return quoted(e["value"])
-        if kind == "state": return "this.s_" + e["name"]
-        if kind == "input": return "this.w_" + e["id"]
-        if kind == "to_string": return as_text(e['expr'])
-        if kind == "parse_int": return "JavaInt.parse(" + expr(e["expr"]) + ")"
-        if kind == 'parse_double': return 'JavaDouble.parseDigits(' + expr(e['expr']) + ')'
+        if kind == "literal":
+            return quoted(e["value"])
+        if kind == "long_literal":
+            return "BigInt(" + quoted(str(e["value"])) + ")"
+        if kind == "state":
+            return "this.s_" + e["name"]
+        if kind == "local":
+            return "l_" + e["name"]
+        if kind == "input":
+            return "this.w_" + e["id"]
+        if kind == "picker_value":
+            return "this.w_" + e["id"] + "_val"
+        if kind == "array_get":
+            elem = arrays[e["array"]]["element_type"]
+            helper = "getString" if elem == "string" else "getNumber"
+            return "JavaArray." + helper + "(HQ_ARR_" + e["array"] + ", " + expr(e["index"], env) + ")"
+        if kind == "call":
+            fn = functions[e["function"]]
+            rendered_args = [
+                coerce(expr(arg, env), type_of(arg, env), p["type"])
+                for arg, p in zip(e["args"], fn["params"])
+            ]
+            return "HqFunctions.f_" + e["function"] + "(" + ", ".join(rendered_args) + ")"
+        if kind == "cast":
+            src_t = type_of(e["expr"], env)
+            return coerce(expr(e["expr"], env), src_t, e["target_type"])
+        if kind == "ternary":
+            res_t = type_of(e, env)
+            cond = expr(e["condition"], env)
+            lt = coerce(expr(e["then"], env), type_of(e["then"], env), res_t)
+            rt = coerce(expr(e["else"], env), type_of(e["else"], env), res_t)
+            return "(" + cond + " ? " + lt + " : " + rt + ")"
+        if kind == "format_fixed":
+            val = coerce(expr(e["expr"], env), type_of(e["expr"], env), "double")
+            return "JavaDouble.formatFixed(" + val + ", " + str(e["decimals"]) + ")"
+        if kind == "pref_get":
+            fn_name = {"int": "getInt", "string": "getString", "bool": "getBool"}[e["value_type"]]
+            return (
+                "JavaPrefs." + fn_name + "(" + quoted(store_pref_name(e["store"]))
+                + ", " + expr(e["key"], env) + ", " + expr(e["default"], env) + ")"
+            )
+        if kind == "has_saved_state":
+            return "false"
+        if kind == "saved_state_get":
+            return expr(e["default"], env)
+        if kind == "to_string":
+            return as_text(e["expr"], env)
+        if kind == "parse_int":
+            return "JavaInt.parse(" + expr(e["expr"], env) + ")"
+        if kind == "parse_double":
+            return "JavaDouble.parseDigits(" + expr(e["expr"], env) + ")"
         if kind == "unary":
-            v = expr(e["operand"])
-            if e['operator'] == '-':
-                return '(-' + v + ')' if expression_type(e, states, controls) == 'double' else 'JavaInt.neg(' + v + ')'
-            return '(!' + v + ')'
-        a, b, op = expr(e["left"]), expr(e["right"]), e["operator"]
-        t = expression_type(e, states, controls)
-        if op == "+" and t == "string": return '(' + as_text(e['left']) + ' + ' + as_text(e['right']) + ')'
-        if t == 'double' and op in {'+', '-', '*', '/', '%'}:
-            return '(' + a + ' ' + op + ' ' + b + ')'
-        helpers = {"+": "add", "-": "sub", "*": "mul", "/": "div", "%": "rem"}
-        if op in helpers: return "JavaInt." + helpers[op] + "(" + a + ", " + b + ")"
-        return "(" + a + " " + {"==": "===", "!=": "!=="}.get(op, op) + " " + b + ")"
-    def ops(items, level=2):
+            v = expr(e["operand"], env)
+            if e["operator"] == "-":
+                et = type_of(e, env)
+                if et == "double":
+                    return "(-" + v + ")"
+                if et == "long":
+                    return "JavaLong.neg(" + v + ")"
+                return "JavaInt.neg(" + v + ")"
+            return "(!" + v + ")"
+        op = e["operator"]
+        lt = type_of(e["left"], env)
+        rt = type_of(e["right"], env)
+        t = type_of(e, env)
+        if op == "+" and t == "string":
+            return "(" + as_text(e["left"], env) + " + " + as_text(e["right"], env) + ")"
+        if op in {"+", "-", "*", "/", "%"}:
+            a = coerce(expr(e["left"], env), lt, t)
+            b = coerce(expr(e["right"], env), rt, t)
+            if t == "double":
+                return "(" + a + " " + op + " " + b + ")"
+            helpers = {"+": "add", "-": "sub", "*": "mul", "/": "div", "%": "rem"}
+            cls = "JavaLong" if t == "long" else "JavaInt"
+            return cls + "." + helpers[op] + "(" + a + ", " + b + ")"
+        if op in {"<", "<=", ">", ">=", "==", "!="}:
+            if lt in {"int", "long", "double"} and rt in {"int", "long", "double"}:
+                cmp_t = "double" if "double" in (lt, rt) else "long" if "long" in (lt, rt) else "int"
+                a = coerce(expr(e["left"], env), lt, cmp_t)
+                b = coerce(expr(e["right"], env), rt, cmp_t)
+            else:
+                a, b = expr(e["left"], env), expr(e["right"], env)
+            return "(" + a + " " + {"==": "===", "!=": "!=="}.get(op, op) + " " + b + ")"
+        a, b = expr(e["left"], env), expr(e["right"], env)
+        return "(" + a + " " + op + " " + b + ")"
+
+    commit_counter = [0]
+
+    def ops(items, env, level=2, return_type=None):
         lines = []
         indent = "  " * level
+        local_env = {**env, "locals": dict(env["locals"])}
         for o in items:
-            if o["op"] in {"assign", "set_text"}:
-                prefix = "s_" if o["op"] == "assign" else "w_"
-                value = expr(o['expr'])
-                if o['op'] == 'set_text' and controls[o['target']].get('input_filter') == 'digits':
-                    value = '(' + value + ").replace(/[^0-9]/g, '')"
+            op = o["op"]
+            if op == "local_decl":
+                val = coerce(expr(o["expr"], local_env), type_of(o["expr"], local_env), o["type"])
+                lines.append(indent + "let l_" + o["name"] + ": " + _ts_type(o["type"]) + " = " + val + ";")
+                local_env["locals"][o["name"]] = o["type"]
+            elif op == "local_assign":
+                dst_t = local_env["locals"][o["name"]]
+                val = coerce(expr(o["expr"], local_env), type_of(o["expr"], local_env), dst_t)
+                lines.append(indent + "l_" + o["name"] + " = " + val + ";")
+            elif op == "return":
+                val = coerce(expr(o["expr"], local_env), type_of(o["expr"], local_env), return_type)
+                lines.append(indent + "return " + val + ";")
+            elif op in {"assign", "set_text"}:
+                prefix = "s_" if op == "assign" else "w_"
+                value = expr(o["expr"], local_env)
+                if op == "set_text" and controls[o["target"]].get("input_filter") == "digits":
+                    value = "(" + value + ").replace(/[^0-9]/g, '')"
                 lines.append(indent + "this." + prefix + o["target"] + " = " + value + ";")
-            elif o['op'] == 'try':
-                lines += [indent + 'try {', *ops(o['body'], level + 1), indent + '} catch (hqError) {',
-                          *ops(o['catch'], level + 1), indent + '}']
+            elif op == "set_picker":
+                node = controls[o["target"]]
+                val = expr(o["expr"], local_env)
+                lines.append(
+                    indent + "this.w_" + o["target"] + "_val = Math.min(" + str(node["max"])
+                    + ", Math.max(" + str(node["min"]) + ", " + val + "));"
+                )
+            elif op == "pref_commit":
+                cid = commit_counter[0]
+                commit_counter[0] += 1
+                store_var = "hqStore" + str(cid)
+                has_clear = any(ed["action"] == "clear" for ed in o["edits"])
+                lines.append(indent + "{")
+                inner = indent + "  "
+                evals = []
+                for idx, ed in enumerate(o["edits"]):
+                    if ed["action"] == "clear":
+                        continue
+                    kvar = f"hqKey{cid}_{idx}"
+                    lines.append(inner + f"const {kvar}: string = " + expr(ed["key"], local_env) + ";")
+                    if ed["action"] == "remove":
+                        evals.append(("remove", kvar, None))
+                    else:
+                        vvar = f"hqVal{cid}_{idx}"
+                        vtype = _ts_type(ed["value_type"])
+                        lines.append(inner + f"const {vvar}: {vtype} = " + expr(ed["value"], local_env) + ";")
+                        evals.append(("put", kvar, vvar))
+                lines.append(inner + f"const {store_var}: preferences.Preferences = JavaPrefs.open(" + quoted(store_pref_name(o["store"])) + ");")
+                if has_clear:
+                    lines.append(inner + f"{store_var}.clearSync();")
+                for act, kvar, vvar in evals:
+                    if act == "remove":
+                        lines.append(inner + f"{store_var}.deleteSync({kvar});")
+                    else:
+                        lines.append(inner + f"{store_var}.putSync({kvar}, {vvar});")
+                lines.append(inner + f"{store_var}.flushSync();")
+                lines.append(indent + "}")
+            elif op == "try":
+                lines += [indent + "try {", *ops(o["body"], local_env, level + 1, return_type), indent + "} catch (hqError) {",
+                          *ops(o["catch"], local_env, level + 1, return_type), indent + "}"]
             else:
-                lines += [indent + "if (" + expr(o["condition"]) + ") {", *ops(o["then"], level + 1), indent + "} else {", *ops(o.get("else", []), level + 1), indent + "}"]
+                lines += [indent + "if (" + expr(o["condition"], local_env) + ") {",
+                          *ops(o["then"], local_env, level + 1, return_type), indent + "} else {",
+                          *ops(o.get("else", []), local_env, level + 1, return_type), indent + "}"]
         return lines
-    lines = ["// Generated from APK-only IR. Device behavior has not been verified.", "class JavaInt {",
-             "  static add(a: number, b: number): number { return (a + b) | 0; }",
-             "  static sub(a: number, b: number): number { return (a - b) | 0; }",
-             "  static mul(a: number, b: number): number { return Math.imul(a, b); }",
-             "  static neg(a: number): number { return (-a) | 0; }",
-             "  static div(a: number, b: number): number {",
-             "    if (b === 0) { throw new Error('Java ArithmeticException: divide by zero'); }",
-             "    return Math.trunc(a / b) | 0;", "  }",
-             "  static rem(a: number, b: number): number {",
-             "    if (b === 0) { throw new Error('Java ArithmeticException: divide by zero'); }",
-             "    return (a % b) | 0;", "  }",
-             "  static digit(code: number): number {",
-             "    for (const start of " + json.dumps(JAVA_DIGIT_STARTS) + ") {",
-             "      const digit: number = code - start;",
-             "      if (digit >= 0 && digit < 10) { return digit; }",
-             "    }", "    return -1;", "  }",
-             "  static parse(value: string): number {",
-             "    if (value.length === 0) { throw new Error('Java NumberFormatException'); }",
-             "    const negative: boolean = value.charCodeAt(0) === 45;",
-             "    let index: number = (negative || value.charCodeAt(0) === 43) ? 1 : 0;",
-             "    if (index === value.length) { throw new Error('Java NumberFormatException'); }",
-             "    const limit: number = negative ? 2147483648 : 2147483647;",
-             "    let result: number = 0;",
-             "    for (; index < value.length; index++) {",
-             "      const digit: number = JavaInt.digit(value.charCodeAt(index));",
-             "      if (digit < 0 || result > Math.floor((limit - digit) / 10)) { throw new Error('Java NumberFormatException'); }",
-             "      result = result * 10 + digit;",
-             "    }", "    return (negative ? -result : result) | 0;", "  }", "}", ""]
-    def has_double(node):
-        if isinstance(node, dict):
-            return node.get('kind') == 'parse_double' or (node.get('kind') == 'literal' and type(node.get('value')) is float) or any(has_double(v) for v in node.values())
-        return isinstance(node, list) and any(has_double(v) for v in node)
-    if has_double(ir):
-        lines += ARKTS_DOUBLE.splitlines() + ['']
-    lines += ['@Entry', '@Component', 'struct Index {']
+
+    lines = ["// Generated from APK-only IR. Device behavior has not been verified."]
+    if has_storage:
+        lines += [
+            "import { common } from '@kit.AbilityKit';",
+            "import { preferences } from '@kit.ArkData';",
+            "",
+        ]
+    lines += [
+        "class JavaInt {",
+        "  static add(a: number, b: number): number { return (a + b) | 0; }",
+        "  static sub(a: number, b: number): number { return (a - b) | 0; }",
+        "  static mul(a: number, b: number): number { return Math.imul(a, b); }",
+        "  static neg(a: number): number { return (-a) | 0; }",
+        "  static div(a: number, b: number): number {",
+        "    if (b === 0) { throw new Error('Java ArithmeticException: divide by zero'); }",
+        "    return Math.trunc(a / b) | 0;", "  }",
+        "  static rem(a: number, b: number): number {",
+        "    if (b === 0) { throw new Error('Java ArithmeticException: divide by zero'); }",
+        "    return (a % b) | 0;", "  }",
+        "  static digit(code: number): number {",
+        "    for (const start of " + json.dumps(JAVA_DIGIT_STARTS) + ") {",
+        "      const digit: number = code - start;",
+        "      if (digit >= 0 && digit < 10) { return digit; }",
+        "    }", "    return -1;", "  }",
+        "  static parse(value: string): number {",
+        "    if (value.length === 0) { throw new Error('Java NumberFormatException'); }",
+        "    const negative: boolean = value.charCodeAt(0) === 45;",
+        "    let index: number = (negative || value.charCodeAt(0) === 43) ? 1 : 0;",
+        "    if (index === value.length) { throw new Error('Java NumberFormatException'); }",
+        "    const limit: number = negative ? 2147483648 : 2147483647;",
+        "    let result: number = 0;",
+        "    for (; index < value.length; index++) {",
+        "      const digit: number = JavaInt.digit(value.charCodeAt(index));",
+        "      if (digit < 0 || result > Math.floor((limit - digit) / 10)) { throw new Error('Java NumberFormatException'); }",
+        "      result = result * 10 + digit;",
+        "    }", "    return (negative ? -result : result) | 0;", "  }", "}", "",
+    ]
+    if has_long:
+        lines += [
+            "class JavaLong {",
+            "  static add(a: bigint, b: bigint): bigint { return BigInt.asIntN(64, a + b); }",
+            "  static sub(a: bigint, b: bigint): bigint { return BigInt.asIntN(64, a - b); }",
+            "  static mul(a: bigint, b: bigint): bigint { return BigInt.asIntN(64, a * b); }",
+            "  static neg(a: bigint): bigint { return BigInt.asIntN(64, -a); }",
+            "  static div(a: bigint, b: bigint): bigint {",
+            "    if (b === 0n) { throw new Error('Java ArithmeticException: divide by zero'); }",
+            "    return BigInt.asIntN(64, a / b);",
+            "  }",
+            "  static rem(a: bigint, b: bigint): bigint {",
+            "    if (b === 0n) { throw new Error('Java ArithmeticException: divide by zero'); }",
+            "    return BigInt.asIntN(64, a % b);",
+            "  }",
+            "  static fromDouble(value: number): bigint {",
+            "    if (Number.isNaN(value)) { return 0n; }",
+            "    if (value >= 9223372036854775808.0) { return 9223372036854775807n; }",
+            "    if (value <= -9223372036854775808.0) { return -9223372036854775808n; }",
+            "    return BigInt(Math.trunc(value));",
+            "  }",
+            "}",
+            "",
+        ]
+    if has_double:
+        lines += ARKTS_DOUBLE.splitlines() + [""]
+    if has_arrays:
+        lines += [
+            "class JavaArray {",
+            "  static getNumber(arr: number[], index: number): number {",
+            "    if (index < 0 || index >= arr.length) { throw new Error('Java ArrayIndexOutOfBoundsException'); }",
+            "    return arr[index];",
+            "  }",
+            "  static getString(arr: string[], index: number): string {",
+            "    if (index < 0 || index >= arr.length) { throw new Error('Java ArrayIndexOutOfBoundsException'); }",
+            "    return arr[index];",
+            "  }",
+            "}",
+            "",
+        ]
+        for arr_name, spec in arrays.items():
+            ts_elem = "string" if spec["element_type"] == "string" else "number"
+            vals = ", ".join(quoted(v) for v in spec["values"])
+            lines.append(f"const HQ_ARR_{arr_name}: {ts_elem}[] = [{vals}];")
+        lines.append("")
+    if has_storage:
+        lines += [
+            "class JavaPrefs {",
+            "  static open(storeName: string): preferences.Preferences {",
+            "    const ctx: common.UIAbilityContext | undefined = AppStorage.get<common.UIAbilityContext>('hqContext');",
+            "    if (ctx === undefined) { throw new Error('HongQian: missing UIAbilityContext for preferences'); }",
+            "    return preferences.getPreferencesSync(ctx, { name: storeName });",
+            "  }",
+            "  static getInt(storeName: string, key: string, defValue: number): number {",
+            "    const v: preferences.ValueType = JavaPrefs.open(storeName).getSync(key, defValue);",
+            "    return typeof v === 'number' ? (v | 0) : defValue;",
+            "  }",
+            "  static getString(storeName: string, key: string, defValue: string): string {",
+            "    const v: preferences.ValueType = JavaPrefs.open(storeName).getSync(key, defValue);",
+            "    return typeof v === 'string' ? v : defValue;",
+            "  }",
+            "  static getBool(storeName: string, key: string, defValue: boolean): boolean {",
+            "    const v: preferences.ValueType = JavaPrefs.open(storeName).getSync(key, defValue);",
+            "    return typeof v === 'boolean' ? v : defValue;",
+            "  }",
+            "}",
+            "",
+        ]
+    for ident, w in controls.items():
+        if w["type"] == "picker" and "labels" in w:
+            vals = ", ".join(quoted(v) for v in w["labels"])
+            lines.append(f"const HQ_PICKER_{ident}: string[] = [{vals}];")
+    if any(w["type"] == "picker" and "labels" in w for w in controls.values()):
+        lines.append("")
+
+    if has_functions:
+        lines.append("class HqFunctions {")
+        for fn in ir.get("functions", []):
+            params = ", ".join(f"l_{p['name']}: {_ts_type(p['type'])}" for p in fn["params"])
+            fn_env = make_env({p["name"]: p["type"] for p in fn["params"]}, allow_activity=False)
+            lines += [
+                f"  static f_{fn['name']}({params}): {_ts_type(fn['return_type'])} {{",
+                *ops(fn["operations"], fn_env, level=2, return_type=fn["return_type"]),
+                "  }",
+            ]
+        lines += ["}", ""]
+
+    lines += ["@Entry", "@Component", "struct Index {"]
     for s in ir["state"]:
-        lines.append("  @State private s_" + s["name"] + ": " + ("number" if s["type"] == "int" else "string") + " = " + quoted(s["initial"]) + ";")
+        lines.append("  @State private s_" + s["name"] + ": " + _ts_type(s["type"]) + " = " + quoted(s["initial"]) + ";")
     for ident, w in controls.items():
         if w["type"] in {"text", "input", "button"}:
             lines.append("  @State private w_" + ident + ": string = " + quoted(w.get("text", "")) + ";")
-    lines += ["", "  aboutToAppear(): void {", *ops(ir.get("on_start", [])), "  }"]
+        elif w["type"] == "picker":
+            lines.append("  @State private w_" + ident + "_val: number = " + str(w["initial"]) + ";")
+    base_env = make_env({}, allow_activity=True)
+    lines += ["", "  aboutToAppear(): void {", *ops(ir.get("on_start", []), base_env), "  }"]
+    if ir.get("on_pause"):
+        lines += ["", "  onPageHide(): void {", *ops(ir.get("on_pause", []), base_env), "  }"]
+    for ident, w in controls.items():
+        if w["type"] == "picker":
+            if "labels" in w:
+                lines.append(f"  private pickerText_{ident}(): string {{ return HQ_PICKER_{ident}[this.w_{ident}_val - {w['min']}]; }}")
+            else:
+                lines.append(f"  private pickerText_{ident}(): string {{ return String(this.w_{ident}_val); }}")
+            span = w["max"] - w["min"] + 1
+            wrap_cond = "true" if (w["max"] - w["min"]) >= 3 else "false"
+            step_lines = [
+                f"  private step_{ident}(delta: number): void {{",
+                f"    let next: number = this.w_{ident}_val + delta;",
+                f"    if ({wrap_cond}) {{",
+                f"      next = {w['min']} + (((next - {w['min']}) % {span}) + {span}) % {span};",
+                "    } else {",
+                f"      if (next < {w['min']}) {{ next = {w['min']}; }}",
+                f"      if (next > {w['max']}) {{ next = {w['max']}; }}",
+                "    }",
+                f"    if (next !== this.w_{ident}_val) {{",
+                f"      this.w_{ident}_val = next;",
+            ]
+            if "on_change" in w:
+                step_lines.append(f"      this.h_{w['on_change']}(next);")
+            step_lines += ["    }", "  }"]
+            lines += ["", *step_lines]
     for handler in ir["handlers"]:
-        lines += ["", "  private h_" + handler["name"] + "(): void {", *ops(handler["operations"]), "  }"]
+        if "param" in handler:
+            h_env = make_env({handler["param"]: handler["param_type"]}, allow_activity=True)
+            sig = f"l_{handler['param']}: {_ts_type(handler['param_type'])}"
+        else:
+            h_env = base_env
+            sig = ""
+        lines += ["", f"  private h_{handler['name']}({sig}): void {{", *ops(handler["operations"], h_env), "  }"]
+
     def ui(w, level, in_row=False):
         i = "  " * level
         ident = quoted(w["id"])
-        weight = '.layoutWeight(1)' if in_row else ''
+        weight = ".layoutWeight(1)" if in_row else ""
         if w["type"] in {"column", "row"}:
             parts = [i + ("Column" if w["type"] == "column" else "Row") + "({ space: 12 }) {"]
-            for child in w.get("children", []): parts += ui(child, level + 1, w['type'] == 'row')
-            return parts + [i + '}.id(' + ident + ')' + (weight or ".width('100%')")]
+            for child in w.get("children", []):
+                parts += ui(child, level + 1, w["type"] == "row")
+            return parts + [i + "}.id(" + ident + ")" + (weight or ".width('100%')")]
+        if w["type"] == "picker":
+            dec_id = quoted(w["id"] + "_dec")
+            inc_id = quoted(w["id"] + "_inc")
+            row_id = quoted(w["id"] + "_picker")
+            return [
+                i + "Row({ space: 12 }) {",
+                i + f"  Button('-').id({dec_id}).onClick(() => {{ this.step_{w['id']}(-1); }})",
+                i + f"  Text(this.pickerText_{w['id']}()).id({ident}).fontSize(22).layoutWeight(1).textAlign(TextAlign.Center)",
+                i + f"  Button('+').id({inc_id}).onClick(() => {{ this.step_{w['id']}(1); }})",
+                i + f"}}.id({row_id})" + (weight or ".width('100%')"),
+            ]
         base = "this.w_" + w["id"]
-        if w["type"] == "text": return [i + "Text(" + base + ").id(" + ident + ").fontSize(22)" + weight]
+        if w["type"] == "text":
+            return [i + "Text(" + base + ").id(" + ident + ").fontSize(22)" + weight]
         if w["type"] == "input":
-            filters = ".type(InputType.Number).inputFilter('[0-9]*')" if w.get('input_filter') == 'digits' else ''
-            value = "value.replace(/[^0-9]/g, '')" if w.get('input_filter') == 'digits' else 'value'
-            return [i + 'TextInput({ text: ' + base + ' }).id(' + ident + ')' + weight + filters,
-                    i + '  .onChange((value: string) => { ' + base + ' = ' + value + '; })']
+            filters = ".type(InputType.Number).inputFilter('[0-9]*')" if w.get("input_filter") == "digits" else ""
+            value = "value.replace(/[^0-9]/g, '')" if w.get("input_filter") == "digits" else "value"
+            return [
+                i + "TextInput({ text: " + base + " }).id(" + ident + ")" + weight + filters,
+                i + "  .onChange((value: string) => { " + base + " = " + value + "; })",
+            ]
         line = i + "Button(" + base + ").id(" + ident + ")" + weight
-        if "on_click" in w: line += ".onClick(() => { this.h_" + w["on_click"] + "(); })"
+        if "on_click" in w:
+            line += ".onClick(() => { this.h_" + w["on_click"] + "(); })"
         return [line]
+
     lines += ["", "  build() {", "    Column({ space: 16 }) {", *ui(ir["ui"], 3), "    }.padding(24).width('100%').height('100%')", "  }", "}", ""]
     return "\n".join(lines)
 
@@ -125,20 +483,22 @@ def generate_project(ir, output_dir, sdk_version="6.0.0(20)"):
     compileSdkVersion and targetSdkVersion are intentionally left to its defaults.
     """
     validate_ir(ir)
-    # Validate before creating any files, including against path/SDK injection.
-    import re
     if not isinstance(sdk_version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:\([0-9]+\))?", sdk_version):
         raise ValueError("Expected minimum SDK version such as 6.0.0(20) or 26.0.0")
     page = render_page(ir)
     output = Path(output_dir)
-    if output.exists() and any(output.iterdir()): raise FileExistsError("Refusing nonempty project directory")
+    if output.exists() and any(output.iterdir()):
+        raise FileExistsError("Refusing nonempty project directory")
     output.mkdir(parents=True, exist_ok=True)
+
     def write(path, data):
         p = output / path
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(data if isinstance(data, str) else json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
     bundle = "org.hongqian.migrated.p" + ir["source"]["sha256"][:12].lower()
-    if not re.fullmatch(r"org\.hongqian\.migrated\.p[a-f0-9]{12}", bundle): raise ValueError("Invalid APK hash")
+    if not re.fullmatch(r"org\.hongqian\.migrated\.p[a-f0-9]{12}", bundle):
+        raise ValueError("Invalid APK hash")
     write("AppScope/app.json5", {"app": {"bundleName": bundle, "vendor": "HongQian", "versionCode": 1000000, "versionName": "0.1.0", "icon": "$media:app_icon", "label": "$string:app_name"}})
     icon = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><rect width="256" height="256" rx="48" fill="#2356cf"/><path d="M56 64h28v48h88V64h28v128h-28v-52H84v52H56z" fill="white"/></svg>'
     write("AppScope/resources/base/media/app_icon.svg", icon)
@@ -155,7 +515,31 @@ def generate_project(ir, output_dir, sdk_version="6.0.0(20)"):
     write("entry/src/main/resources/base/element/string.json", {"string": [{"name": "app_name", "value": "HongQian Migrated"}, {"name": "module_desc", "value": "APK-only migration prototype"}]})
     write("entry/src/main/resources/base/element/color.json", {"color": [{"name": "start_window_background", "value": "#FFFFFF"}]})
     write("entry/src/main/resources/base/profile/main_pages.json", {"src": ["pages/Index"]})
-    write("entry/src/main/ets/entryability/EntryAbility.ets", "import { UIAbility } from '@kit.AbilityKit';\nimport { window } from '@kit.ArkUI';\n\nexport default class EntryAbility extends UIAbility {\n  onWindowStageCreate(windowStage: window.WindowStage): void {\n    windowStage.loadContent('pages/Index');\n  }\n}\n")
+    if ir.get("storage"):
+        entry_ability = (
+            "import { AbilityConstant, common, UIAbility, Want } from '@kit.AbilityKit';\n"
+            "import { window } from '@kit.ArkUI';\n\n"
+            "export default class EntryAbility extends UIAbility {\n"
+            "  onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {\n"
+            "    AppStorage.setOrCreate<common.UIAbilityContext>('hqContext', this.context);\n"
+            "  }\n\n"
+            "  onWindowStageCreate(windowStage: window.WindowStage): void {\n"
+            "    AppStorage.setOrCreate<common.UIAbilityContext>('hqContext', this.context);\n"
+            "    windowStage.loadContent('pages/Index');\n"
+            "  }\n"
+            "}\n"
+        )
+    else:
+        entry_ability = (
+            "import { UIAbility } from '@kit.AbilityKit';\n"
+            "import { window } from '@kit.ArkUI';\n\n"
+            "export default class EntryAbility extends UIAbility {\n"
+            "  onWindowStageCreate(windowStage: window.WindowStage): void {\n"
+            "    windowStage.loadContent('pages/Index');\n"
+            "  }\n"
+            "}\n"
+        )
+    write("entry/src/main/ets/entryability/EntryAbility.ets", entry_ability)
     write("entry/src/main/ets/pages/Index.ets", page)
     write("migration-ir.json", ir)
     write("MIGRATION_STATUS.json", {"source_apk_sha256": ir["source"]["sha256"], "native_project_generated": True, "harmony_build": "not_run", "signing": "not_run", "installation": "not_run", "harmony_emulator_behavior": "not_run", "harmony_device_behavior": "not_run", "device_behavior_comparison": "not_run", "sdk_version_requested": sdk_version})

@@ -1,6 +1,6 @@
 # 新聊天交接入口
 
-更新于2026-12-02。11月6日完成模拟器运行，11月11日完成操作台并复核归档。12月2日确认工作区干净，本地与私有 GitHub 的 main 同为 `decdec63`。接手先读本文件与 AGENTS.md，再核对 Git、日志和证据；沿用已安装环境。
+更新于2026-12-02。11月6日完成首个真实 APK 模拟器验收，11月11日完成本地操作台，12月2日完成单页面本地存储迁移（`SharedPreferences` → `@kit.ArkData` `preferences`）与第二个真实外部开源 APK **ND Filter 1.0** 的冷重启持久化验收（功能分支 `feat/local-storage-migration`）。接手先读本文件与 AGENTS.md，再核对 Git、日志和证据；沿用已安装环境。
 
 ## 项目与用户约束
 
@@ -12,6 +12,12 @@
 
 ## 最新实际结果
 
+- **2026-12-02 单页面本地存储迁移与持久化验收**（详见 [12月2日工作日志](records/2026-12-02/work-log.md) 与 [证据索引](records/2026-12-02/evidence-index.json)）：
+  - **第二个真实外部开源 APK 案例**：Apache-2.0 许可的 **ND Filter 1.0**（F-Droid Archive 官方签名包 `org.kaziprst.android.ndfilter_1.apk`，SHA-256 `741416710eef221e7ebfb07064ee876a810730eb71815bf7070ad106893a6bd0`，上游 `https://github.com/nciric/NDFilter` 提交 `026ad9b5`）。
+  - 工程生成、主机 IR 对照（7 组 / 55 快照 + 825 全网格 0 差异，独立预期由 APK 反编译 Java 在 JDK 21 `Locale.US` 下配合持久化替身冻结于实现之前）、真实未签名 HAP 构建（SHA-256 `dd811bf587a8b47c2b344decd331a5e6d0b97d92e35d265584ea5c1b83ae4ba7`）、OpenHarmony-7.0.0.105 模拟器免签安装与持久化行为验收（**7 组 / 55 界面状态、12 次切后台 `onPause`/`onPageHide` 确认、13 次 `aa force-stop` 冷重启读回通过**）均分别留痕并通过事后独立审计（66 份布局 + 66 张 PNG 哈希重验）。
+  - **自建本地存储回归夹具**（`storage-note.apk`，单列，不计入外部应用）：显式点击保存/清空，双隔离 store，1 组 / 11 快照、4 次冷重启读回通过（含 UTF-8 中文“鸿蒙持久化”、未保存强杀丢弃、覆盖写回与 `remove`/`clear`）。
+  - 新增能力：受限 `SharedPreferences`（常量 store 名、`MODE_PRIVATE`、`getInt`/`getString`/`getBoolean`、`Editor` 原子提交 `commit`/`apply` → `@kit.ArkData` `preferences` + `flushSync()`）、`onPause()` → `onPageHide()`、显式警告的 `onSaveInstanceState`/`Bundle` 冷启动边界、`NumberPicker` + `R.array` + `RelativeLayout`、常量 `BuildConfig` 与同包无状态纯静态辅助类（`long`、`StringBuilder`、US `format_fixed`）、`verify_apk_case.py` 支持 `select`/`pause`/`restart` 与 `bm clean`。
+  - 最新本地全套测试：**311 passed in 40.37s**（启用 `HONGQIAN_LISTENER_APK` 与 `HONGQIAN_STORAGE_APK`），原 7 组主机对照通过。首次失败（`ndfilter-convert-first`、`pytest-after-impl-v1`、`pytest-full-v1`、`emulator-launch` 协议阻塞、`ndfilter-emulator-v1`）全部原位保留。
 - 11月11日完成本地图形操作台。双击根目录的“启动鸿迁操作台.cmd”即可导入 APK。Power Calculator 从浏览器生成工程、构建、安装和启动均已实测。本轮取得真实启动窗口和截图。后台 Service 自建样例在转换时阻塞，Fossify Calculator 在预检时因 JNI 阻塞。本地全套 294 项通过。记录见 [操作台证据索引](records/2026-11-11/workbench-evidence-index.json)及[工作日志](records/2026-11-11/work-log.md)。
 - 操作台功能提交 `97470e0` 的远程 Windows 检查通过 294 项测试和 7 组主机对照。新源码证据包 `output/deliverables/HongQian-20261111-workbench.zip` 校验 394 个文件。见 [CI 回执](records/2026-11-11/workbench-ci.json)和[压缩包回执](records/2026-11-11/workbench-package-receipt.json)。
 - 首个真实外部案例：MIT许可的Power Calculator历史原始Calculator0.1.apk。
@@ -55,6 +61,7 @@ DevEco：D:/HarmonyTools/DevEco Studio；SDK API26/26.0.0.105。
 ```powershell
 .venv/Scripts/python.exe -m hongqian doctor
 $env:HONGQIAN_LISTENER_APK='artifacts/listener-apk-20261105/build-first/listener-counter.apk'
+$env:HONGQIAN_STORAGE_APK='artifacts/storage-20261202/storage-note-build-v1/storage-note.apk'
 .venv/Scripts/python.exe -m pytest -q
 .venv/Scripts/python.exe scripts/verify_host_semantics.py --out artifacts/new-host-run
 ```
@@ -69,5 +76,5 @@ https://github.com/WaveUpperMan/HongQian 为私有仓库，main跟踪origin/main
 凭据仅在Git Credential Manager；不写入日志、代码或聊天。GitHub连接器无私有访问时，
 使用既有本机Git授权；不重新索要密码/token。协作流程见CONTRIBUTING.md。
 
-首个真实 APK 案例和图形操作台均已完成。下一阶段建议先研究单页面应用的本地存储：选取带已知预期的 APK，先固定重启前后的读写结果，再扩展转换器和行为验收。多页面与状态恢复仍待研究。12月2日交接核对的详细记录见 [Antigravity 接手记录](records/2026-12-02/transfer-check.md)。
+首个真实 APK 案例（Power Calculator）、图形操作台、以及单页面本地存储迁移与第二个真实外部开源 APK 持久化案例（ND Filter 1.0）均已完成。下一阶段建议研究：1）多页面 `Intent` 跳转与页面间参数传递；2）更广泛的本地存储/表单控件（如 CheckBox/Switch 偏好开关、或受限文件/SQLite 边界评估）；3）接入真实开发者签名与物理鸿蒙真机对照验收。12月2日完整记录见 [12月2日工作日志](records/2026-12-02/work-log.md)、[证据索引](records/2026-12-02/evidence-index.json) 与 [ND Filter 1.0 案例说明](fixtures/external/nd_filter_10/README.md)。
 继续时优先核对本次证据和Git，不重复样本筛选、安装SDK或旧80步验证。

@@ -36,6 +36,10 @@
 来源、失败与验收边界见[本轮验证](docs/verification-20261106.md)，
 复现入口见[真实案例](fixtures/external/power_calculator_01/README.md)。
 
+2026-12-02 已完成单页面受限本地存储（`SharedPreferences` → `@kit.ArkData` `preferences`）迁移与第二个真实外部开源 APK 持久化案例：
+**ND Filter 1.0 原始 F-Droid Archive APK（Apache-2.0）→ 原生未签名 HAP → OpenHarmony 7.0.0.105 模拟器，7 组 / 55 个界面状态（含 12 次切后台 `onPause`/`onPageHide` 与 13 次 `aa force-stop` 冷重启读回）通过**，主机端另验证全部 `55 × 15 = 825` 组计算网格 0 差异。
+另有自建 `storage-note.apk` 本地存储回归（显式点击保存/清空，覆盖 `String`/`int`/`boolean`、`apply`/`commit`、`remove`/`clear`）1 组 / 11 界面状态、4 次冷重启读回通过（单列，不计入外部应用）。最新全套本地测试 **311 项通过**，原 7 组主机对照继续通过。来源、冻结预期、失败记录与复现命令见[ND Filter 1.0 案例说明](fixtures/external/nd_filter_10/README.md)、[12月2日工作日志](records/2026-12-02/work-log.md)与[证据索引](records/2026-12-02/evidence-index.json)。
+
 协作入口：[贡献指南](CONTRIBUTING.md)、[交接](HANDOFF.md)、[工作留痕](records/README.md)。
 团队私有仓库：[WaveUpperMan/HongQian](https://github.com/WaveUpperMan/HongQian)，仅所有者与受邀成员可访问；
 GitHub Windows CI 最近一次有代码变更的运行是[操作台验证](https://github.com/WaveUpperMan/HongQian/actions/runs/42997764535)；首次[GitHub主机 CI](https://github.com/WaveUpperMan/HongQian/actions/runs/41477151213)和[发布回执](records/2026-11-03/github-publish.md)记录的是较早版本。
