@@ -1,0 +1,48 @@
+{
+  "date": "2026-12-03",
+  "repository": "WaveUpperMan/HongQian",
+  "scope": "GitHub Actions windows-latest host validation only; no HarmonyOS SDK build, signing, or device execution",
+  "feature_branch_runs": {
+    "feat/external-multipage-andof": {
+      "run_id": 46946809748,
+      "head_sha": "adf5ccf85ebf33d06165ec76f65607b127e1f62b",
+      "conclusion": "success",
+      "url": "https://github.com/WaveUpperMan/HongQian/actions/runs/46946809748",
+      "artifact_id": 15642892723,
+      "artifact_digest": "sha256:feafa8276ea9b96a3913e9ee10b2772988073d9375f12c56707f09514cc17fe3",
+      "pytest_summary": "356 passed in 35.94s",
+      "pytest_log_sha256": "2a8946a0f5b1317e8774923292a67e59b38d4b0bb356994632999d7811b7d66a",
+      "semantics_log_sha256": "dc8bc5d4ab9743fb496f0a5b16ebe63b5febe7083d83897b05e1d2780b173ac5",
+      "host_comparison": {
+        "scope": "HOST_ONLY: neither Android nor HarmonyOS device execution",
+        "trace_cases": 7,
+        "passed": true,
+        "real_device_comparison": false
+      }
+    }
+  },
+  "pull_request": {
+    "number": 2,
+    "url": "https://github.com/WaveUpperMan/HongQian/pull/2",
+    "head": "feat/external-multipage-andof",
+    "base": "main",
+    "merge_commit": "64862bb5ca93ed462649430b4065fe37260c7e5d"
+  },
+  "main_run": {
+    "run_id": 46947887857,
+    "head_sha": "64862bb5ca93ed462649430b4065fe37260c7e5d",
+    "conclusion": "success",
+    "url": "https://github.com/WaveUpperMan/HongQian/actions/runs/46947887857",
+    "artifact_id": 15641543681,
+    "artifact_digest": "sha256:3aefed087d77be792a6a7a10ad953469514ab8e855ba3ea0ffdcd18ce73f8ef9",
+    "pytest_summary": "356 passed in 37.98s",
+    "pytest_log_sha256": "7136398fa9dc2b21154d4b263de56e3cf91148e531f5b1ae65874b9510ae7330",
+    "semantics_log_sha256": "8cb9a68d078486e0002ce34ebfe929b9a83f041c420c19baa908d519de4780f5",
+    "host_comparison": {
+      "scope": "HOST_ONLY: neither Android nor HarmonyOS device execution",
+      "trace_cases": 7,
+      "passed": true,
+      "real_device_comparison": false
+    }
+  }
+}

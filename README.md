@@ -46,7 +46,7 @@
 
 协作入口：[贡献指南](CONTRIBUTING.md)、[交接](HANDOFF.md)、[工作留痕](records/README.md)。
 团队私有仓库：[WaveUpperMan/HongQian](https://github.com/WaveUpperMan/HongQian)，仅所有者与受邀成员可访问；
-GitHub Windows CI 最近一次合入 `main` 的运行是 [PR #1 合并后主分支验证（340 项测试 + 7 组主机对照）](https://github.com/WaveUpperMan/HongQian/actions/runs/46929340948)（详见 [2026-12-02/03 CI 回执](records/2026-12-02/ci-receipt.json)）；此前 11 月 11 日[操作台验证](https://github.com/WaveUpperMan/HongQian/actions/runs/42997764535)、首次[GitHub主机 CI](https://github.com/WaveUpperMan/HongQian/actions/runs/41477151213)和[发布回执](records/2026-11-03/github-publish.md)记录的是较早版本。
+GitHub Windows CI 最近一次合入 `main` 的运行是 [PR #2 合并后主分支验证（356 项测试 + 7 组主机对照）](https://github.com/WaveUpperMan/HongQian/actions/runs/46947887857)（详见 [2026-12-03 CI 回执](records/2026-12-03/ci-receipt.json)）；此前 [PR #1 主分支验证（340 项测试）](https://github.com/WaveUpperMan/HongQian/actions/runs/46929340948)、11 月 11 日[操作台验证](https://github.com/WaveUpperMan/HongQian/actions/runs/42997764535)、首次[GitHub主机 CI](https://github.com/WaveUpperMan/HongQian/actions/runs/41477151213)和[发布回执](records/2026-11-03/github-publish.md)记录的是较早版本。
 代码采用Apache-2.0；文档许可见[说明](docs/LICENSE.md)。SDK、第三方APK和本地证据大文件
 不随Git仓库分发。GitHub Actions仅运行Windows主机测试，不代表鸿蒙编译或设备验收。
 
