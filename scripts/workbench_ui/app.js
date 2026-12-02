@@ -104,14 +104,21 @@ function draw(run) {
     const msg = el("div", undefined, "message");
     const friendly = {
       COSMETIC_LAYOUT_ONLY: "布局提示",
+      INSTANCE_STATE_COLD_START_ONLY: "状态恢复范围提示",
+      LOCALE_US_DECIMAL_FORMAT: "小数格式区域提示",
+      DEFAULT_RESOURCE_CONFIG_ONLY: "默认资源配置提示",
+      INTENT_STRING_EXTRA_EMPTY_DEFAULT: "页面字符串参数默认值提示",
       JNI_NATIVE_LIBS: "含 Android 原生库",
       MULTIDEX: "包含多个 DEX",
       UNSUPPORTED_OR_INVALID: "当前转换范围暂不支持此用法",
     };
     const detail = {
       COSMETIC_LAYOUT_ONLY: "已生成基本控件。像素布局、主题、输入法和无障碍效果仍待核验。",
+      INSTANCE_STATE_COLD_START_ONLY: "已解析受限的 Bundle 状态保存/恢复分支；鸿蒙侧仅验证冷启动的本地存储持久化，不含配置变更恢复。",
+      LOCALE_US_DECIMAL_FORMAT: "受限小数格式化采用点号小数（US 区域），不包含按系统区域切换小数点分隔符。",
+      INTENT_STRING_EXTRA_EMPTY_DEFAULT: "显式 Intent 缺失字符串参数时按空字符串处理，不返回 Java null。",
       JNI_NATIVE_LIBS: "包内的 Android 原生库需要单独移植和编译。",
-      MULTIDEX: "当前只支持一个 DEX 文件。"
+      MULTIDEX: "当前只支持一个 DEX 文件。",
     };
     const componentPrefix = "Unsupported manifest components: ";
     let message = detail[d.code] || d.message;

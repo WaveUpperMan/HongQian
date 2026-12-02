@@ -86,7 +86,12 @@ def validate_store_name(name):
         raise Unsupported("Storage store name contains unsafe path characters")
 
 
-def widgets(ir):
+def widgets(ir, page_id=None):
+    if page_id is not None and isinstance(ir, dict) and "pages" in ir:
+        for page in ir["pages"]:
+            if isinstance(page, dict) and page.get("id") == page_id:
+                return widgets(page)
+        raise Unsupported("Unknown IR page: " + str(page_id))
     result = {}
 
     def visit(node, depth=0):
@@ -260,6 +265,17 @@ def expression_type(expr, states, controls, depth=0, *, env=None):
         if expression_type(expr.get("default"), states, controls, depth + 1, env=env) != vt:
             raise Unsupported("saved_state_get default must match value_type")
         return vt
+    if kind == "intent_extra":
+        if not allow_activity:
+            raise Unsupported("Intent extra read not allowed in pure function")
+        if expression_type(expr.get("key"), states, controls, depth + 1, env=env) != "string":
+            raise Unsupported("intent_extra key must be string")
+        vt = expr.get("value_type")
+        if vt not in PREF_TYPES:
+            raise Unsupported("Unsupported intent_extra value_type")
+        if expression_type(expr.get("default"), states, controls, depth + 1, env=env) != vt:
+            raise Unsupported("intent_extra default must match value_type")
+        return vt
     if kind == "parse_double":
         value = expr.get("expr")
         if (not allow_activity or not isinstance(value, dict) or value.get("kind") != "input"
@@ -329,19 +345,6 @@ def validate_ir(ir):
         raise Unsupported("Invalid diagnostics")
     if any(d.get("severity") == "error" for d in ir.get("diagnostics", [])):
         raise Unsupported("IR has blocking diagnostics")
-    controls = widgets(ir)
-    states = {}
-    if not isinstance(ir.get("state"), list) or not isinstance(ir.get("handlers"), list):
-        raise Unsupported("State/handlers must be lists")
-    for state in ir["state"]:
-        if not isinstance(state, dict):
-            raise Unsupported("Invalid state")
-        n, t, v = state.get("name"), state.get("type"), state.get("initial")
-        if not isinstance(n, str) or not IDENTIFIER.fullmatch(n) or n in states:
-            raise Unsupported("Invalid/duplicate state identifier")
-        if t not in PREF_TYPES or expression_type({"kind": "literal", "value": v}, {}, {}) != t:
-            raise Unsupported("Invalid state initializer")
-        states[n] = t
 
     stores = set()
     raw_storage = ir.get("storage", [])
@@ -424,7 +427,7 @@ def validate_ir(ir):
             return True
         return False
 
-    def validate_ops(items, env, *, return_type=None, depth=0):
+    def validate_ops(items, env, *, p_states, p_controls, p_ids, return_type=None, depth=0):
         if not isinstance(items, list) or len(items) > 1000 or depth > 30:
             raise Unsupported("Invalid operation list")
         local_env = {**env, "locals": dict(env["locals"])}
@@ -437,9 +440,9 @@ def validate_ir(ir):
                 t = operation.get("type")
                 if (not isinstance(name, str) or not IDENTIFIER.fullmatch(name)
                         or t not in SCALAR_TYPES or name in local_env["locals"]
-                        or (local_env["allow_activity"] and name in states)):
+                        or (local_env["allow_activity"] and name in p_states)):
                     raise Unsupported("Invalid/shadowing local declaration: " + str(name))
-                et = expression_type(operation.get("expr"), states, controls, env=local_env)
+                et = expression_type(operation.get("expr"), p_states, p_controls, env=local_env)
                 if not check_assignable(t, et):
                     raise Unsupported("Local initializer type mismatch")
                 local_env["locals"][name] = t
@@ -447,25 +450,25 @@ def validate_ir(ir):
                 name = operation.get("name")
                 if name not in local_env["locals"]:
                     raise Unsupported("Unknown local assignment: " + str(name))
-                et = expression_type(operation.get("expr"), states, controls, env=local_env)
+                et = expression_type(operation.get("expr"), p_states, p_controls, env=local_env)
                 if not check_assignable(local_env["locals"][name], et):
                     raise Unsupported("Local assignment type mismatch")
             elif op == "return":
                 if return_type is None:
                     raise Unsupported("return is only allowed inside pure IR functions")
-                et = expression_type(operation.get("expr"), states, controls, env=local_env)
+                et = expression_type(operation.get("expr"), p_states, p_controls, env=local_env)
                 if not check_assignable(return_type, et):
                     raise Unsupported("Return expression type mismatch")
             elif op in {"assign", "set_text", "set_picker"}:
                 if not local_env["allow_activity"]:
                     raise Unsupported("Activity mutations are not allowed inside pure functions")
-                t = expression_type(operation.get("expr"), states, controls, env=local_env)
+                t = expression_type(operation.get("expr"), p_states, p_controls, env=local_env)
                 target = operation.get("target")
-                if op == "assign" and (target not in states or states[target] != t):
+                if op == "assign" and (target not in p_states or p_states[target] != t):
                     raise Unsupported("Invalid state assignment")
-                if op == "set_text" and (target not in controls or controls[target]["type"] not in {"text", "button", "input"} or t != "string"):
+                if op == "set_text" and (target not in p_controls or p_controls[target]["type"] not in {"text", "button", "input"} or t != "string"):
                     raise Unsupported("set_text requires text widget and string")
-                if op == "set_picker" and (target not in controls or controls[target]["type"] != "picker" or t != "int"):
+                if op == "set_picker" and (target not in p_controls or p_controls[target]["type"] != "picker" or t != "int"):
                     raise Unsupported("set_picker requires picker widget and int")
             elif op == "pref_commit":
                 if not local_env["allow_activity"]:
@@ -483,28 +486,50 @@ def validate_ir(ir):
                     if action == "clear":
                         continue
                     if action == "remove":
-                        if expression_type(edit.get("key"), states, controls, env=local_env) != "string":
+                        if expression_type(edit.get("key"), p_states, p_controls, env=local_env) != "string":
                             raise Unsupported("pref_commit remove key must be string")
                     elif action == "put":
-                        if expression_type(edit.get("key"), states, controls, env=local_env) != "string":
+                        if expression_type(edit.get("key"), p_states, p_controls, env=local_env) != "string":
                             raise Unsupported("pref_commit put key must be string")
                         vt = edit.get("value_type")
                         if vt not in PREF_TYPES:
                             raise Unsupported("Unsupported pref_commit put value_type")
-                        if expression_type(edit.get("value"), states, controls, env=local_env) != vt:
+                        if expression_type(edit.get("value"), p_states, p_controls, env=local_env) != vt:
                             raise Unsupported("pref_commit put value type mismatch")
                     else:
                         raise Unsupported("Unknown pref_commit edit action: " + str(action))
+            elif op == "navigate":
+                if not local_env["allow_activity"]:
+                    raise Unsupported("navigate not allowed inside pure functions")
+                target = operation.get("target")
+                if not isinstance(target, str) or target not in p_ids:
+                    raise Unsupported("Unknown navigate target page: " + str(target))
+                params = operation.get("params", [])
+                if not isinstance(params, list) or len(params) > 50:
+                    raise Unsupported("Invalid navigate params list")
+                for param in params:
+                    if not isinstance(param, dict):
+                        raise Unsupported("Invalid navigate param")
+                    if expression_type(param.get("key"), p_states, p_controls, env=local_env) != "string":
+                        raise Unsupported("navigate param key must be string")
+                    vt = param.get("value_type")
+                    if vt not in PREF_TYPES:
+                        raise Unsupported("Unsupported navigate param value_type")
+                    if expression_type(param.get("expr"), p_states, p_controls, env=local_env) != vt:
+                        raise Unsupported("navigate param value type mismatch")
+            elif op == "finish":
+                if not local_env["allow_activity"]:
+                    raise Unsupported("finish not allowed inside pure functions")
             elif op == "if":
-                if expression_type(operation.get("condition"), states, controls, env=local_env) != "bool":
+                if expression_type(operation.get("condition"), p_states, p_controls, env=local_env) != "bool":
                     raise Unsupported("if requires bool")
-                validate_ops(operation.get("then"), local_env, return_type=return_type, depth=depth + 1)
-                validate_ops(operation.get("else", []), local_env, return_type=return_type, depth=depth + 1)
+                validate_ops(operation.get("then"), local_env, p_states=p_states, p_controls=p_controls, p_ids=p_ids, return_type=return_type, depth=depth + 1)
+                validate_ops(operation.get("else", []), local_env, p_states=p_states, p_controls=p_controls, p_ids=p_ids, return_type=return_type, depth=depth + 1)
             elif op == "try":
                 if not local_env["allow_activity"]:
                     raise Unsupported("try is not allowed inside pure functions")
-                validate_ops(operation.get("body"), local_env, return_type=return_type, depth=depth + 1)
-                validate_ops(operation.get("catch"), local_env, return_type=return_type, depth=depth + 1)
+                validate_ops(operation.get("body"), local_env, p_states=p_states, p_controls=p_controls, p_ids=p_ids, return_type=return_type, depth=depth + 1)
+                validate_ops(operation.get("catch"), local_env, p_states=p_states, p_controls=p_controls, p_ids=p_ids, return_type=return_type, depth=depth + 1)
             else:
                 raise Unsupported("Unknown operation: " + str(op))
 
@@ -516,57 +541,90 @@ def validate_ir(ir):
             "functions": functions,
             "allow_activity": False,
         }
-        validate_ops(fn.get("operations"), fn_env, return_type=fn["return_type"])
+        validate_ops(fn.get("operations"), fn_env, p_states={}, p_controls={}, p_ids=set(), return_type=fn["return_type"])
         if not _definite_return(fn["operations"]):
             raise Unsupported("IR function must return on all control-flow paths: " + fn["name"])
 
-    base_env = {
-        "locals": {},
-        "stores": stores,
-        "arrays": arrays,
-        "functions": functions,
-        "allow_activity": True,
-    }
-    validate_ops(ir.get("on_start", []), base_env)
-    validate_ops(ir.get("on_pause", []), base_env)
+    def validate_page_spec(page_obj, page_ids):
+        p_controls = widgets(page_obj)
+        p_states = {}
+        if not isinstance(page_obj.get("state"), list) or not isinstance(page_obj.get("handlers"), list):
+            raise Unsupported("State/handlers must be lists")
+        for st in page_obj["state"]:
+            if not isinstance(st, dict):
+                raise Unsupported("Invalid state")
+            n, t, v = st.get("name"), st.get("type"), st.get("initial")
+            if not isinstance(n, str) or not IDENTIFIER.fullmatch(n) or n in p_states:
+                raise Unsupported("Invalid/duplicate state identifier")
+            if t not in PREF_TYPES or expression_type({"kind": "literal", "value": v}, {}, {}) != t:
+                raise Unsupported("Invalid state initializer")
+            p_states[n] = t
+        p_env = {
+            "locals": {},
+            "stores": stores,
+            "arrays": arrays,
+            "functions": functions,
+            "allow_activity": True,
+        }
+        validate_ops(page_obj.get("on_start", []), p_env, p_states=p_states, p_controls=p_controls, p_ids=page_ids)
+        validate_ops(page_obj.get("on_resume", []), p_env, p_states=p_states, p_controls=p_controls, p_ids=page_ids)
+        validate_ops(page_obj.get("on_pause", []), p_env, p_states=p_states, p_controls=p_controls, p_ids=page_ids)
+        raw_save = page_obj.get("on_save_instance_state", [])
+        if not isinstance(raw_save, list):
+            raise Unsupported("on_save_instance_state must be a list")
+        for entry in raw_save:
+            if not isinstance(entry, dict) or not isinstance(entry.get("key"), str) or not entry["key"]:
+                raise Unsupported("Invalid on_save_instance_state entry")
+            vt = entry.get("value_type")
+            if vt not in PREF_TYPES:
+                raise Unsupported("Unsupported on_save_instance_state value_type")
+            if expression_type(entry.get("expr"), p_states, p_controls, env=p_env) != vt:
+                raise Unsupported("on_save_instance_state expr type mismatch")
+        p_handlers = {}
+        for handler in page_obj.get("handlers", []):
+            if not isinstance(handler, dict):
+                raise Unsupported("Invalid handler")
+            n = handler.get("name")
+            if not isinstance(n, str) or not IDENTIFIER.fullmatch(n) or n in p_handlers:
+                raise Unsupported("Invalid/duplicate handler")
+            h_env = {**p_env, "locals": {}}
+            if "param" in handler or "param_type" in handler:
+                pname, ptype = handler.get("param"), handler.get("param_type")
+                if (not isinstance(pname, str) or not IDENTIFIER.fullmatch(pname)
+                        or pname in p_states or ptype != "int"):
+                    raise Unsupported("Handler parameter must be unshadowed int")
+                h_env["locals"] = {pname: ptype}
+            validate_ops(handler.get("operations"), h_env, p_states=p_states, p_controls=p_controls, p_ids=page_ids)
+            p_handlers[n] = handler
+        for w in p_controls.values():
+            if "on_click" in w:
+                if w["type"] != "button" or w["on_click"] not in p_handlers or "param" in p_handlers[w["on_click"]]:
+                    raise Unsupported("Invalid click handler")
+            if "on_change" in w:
+                if w["type"] != "picker" or w["on_change"] not in p_handlers or p_handlers[w["on_change"]].get("param_type") != "int":
+                    raise Unsupported("Invalid picker change handler")
+        return p_states, p_controls
 
-    raw_save = ir.get("on_save_instance_state", [])
-    if not isinstance(raw_save, list):
-        raise Unsupported("on_save_instance_state must be a list")
-    for entry in raw_save:
-        if not isinstance(entry, dict) or not isinstance(entry.get("key"), str) or not entry["key"]:
-            raise Unsupported("Invalid on_save_instance_state entry")
-        vt = entry.get("value_type")
-        if vt not in PREF_TYPES:
-            raise Unsupported("Unsupported on_save_instance_state value_type")
-        if expression_type(entry.get("expr"), states, controls, env=base_env) != vt:
-            raise Unsupported("on_save_instance_state expr type mismatch")
+    if "pages" in ir:
+        raw_pages = ir["pages"]
+        if not isinstance(raw_pages, list) or not 2 <= len(raw_pages) <= 16:
+            raise Unsupported("Multi-page IR requires 2..16 pages")
+        page_ids = set()
+        for p in raw_pages:
+            if not isinstance(p, dict) or not isinstance(p.get("id"), str) or not IDENTIFIER.fullmatch(p["id"]) or p["id"] in page_ids:
+                raise Unsupported("Invalid or duplicate page identifier")
+            page_ids.add(p["id"])
+        entry_page = ir.get("entry_page")
+        if entry_page not in page_ids:
+            raise Unsupported("entry_page must reference a declared page")
+        entry_states = entry_controls = None
+        for p in raw_pages:
+            ps, pc = validate_page_spec(p, page_ids)
+            if p["id"] == entry_page:
+                entry_states, entry_controls = ps, pc
+        return entry_states, entry_controls
 
-    handlers = {}
-    for handler in ir.get("handlers", []):
-        if not isinstance(handler, dict):
-            raise Unsupported("Invalid handler")
-        n = handler.get("name")
-        if not isinstance(n, str) or not IDENTIFIER.fullmatch(n) or n in handlers:
-            raise Unsupported("Invalid/duplicate handler")
-        h_env = {**base_env, "locals": {}}
-        if "param" in handler or "param_type" in handler:
-            pname, ptype = handler.get("param"), handler.get("param_type")
-            if (not isinstance(pname, str) or not IDENTIFIER.fullmatch(pname)
-                    or pname in states or ptype != "int"):
-                raise Unsupported("Handler parameter must be unshadowed int")
-            h_env["locals"] = {pname: ptype}
-        validate_ops(handler.get("operations"), h_env)
-        handlers[n] = handler
-
-    for w in controls.values():
-        if "on_click" in w:
-            if w["type"] != "button" or w["on_click"] not in handlers or "param" in handlers[w["on_click"]]:
-                raise Unsupported("Invalid click handler")
-        if "on_change" in w:
-            if w["type"] != "picker" or w["on_change"] not in handlers or handlers[w["on_change"]].get("param_type") != "int":
-                raise Unsupported("Invalid picker change handler")
-    return states, controls
+    return validate_page_spec(ir, set())
 
 
 def _coerce_value(target_type, value):
@@ -580,24 +638,37 @@ def _coerce_value(target_type, value):
 
 
 def run_trace(ir, actions, storage=None, saved_state=None):
-    state_types, control = validate_ir(ir)
+    validate_ir(ir)
     arrays = ir.get("arrays", {})
     functions = {fn["name"]: fn for fn in ir.get("functions", [])}
-    handlers = {h["name"]: h for h in ir["handlers"]}
     stores = {entry["store"]: {} for entry in ir.get("storage", [])}
     if storage is not None:
         for store_name, kvs in storage.items():
             if store_name in stores:
                 stores[store_name] = deepcopy(kvs)
 
-    state = {}
-    text = {}
-    pickers = {}
-    active_saved = deepcopy(saved_state) if saved_state is not None else None
+    is_multipage = "pages" in ir
+    if is_multipage:
+        page_defs = {p["id"]: p for p in ir["pages"]}
+        entry_id = ir["entry_page"]
+    else:
+        page_defs = {"Index": ir}
+        entry_id = "Index"
 
-    def picker_display(ident):
-        node = control[ident]
-        val = pickers[ident]
+    page_meta = {}
+    for pid, pdef in page_defs.items():
+        page_meta[pid] = {
+            "def": pdef,
+            "state_types": {s["name"]: s["type"] for s in pdef["state"]},
+            "controls": widgets(pdef),
+            "handlers": {h["name"]: h for h in pdef["handlers"]},
+        }
+
+    frames = []
+
+    def picker_display(frame, ident):
+        node = frame["meta"]["controls"][ident]
+        val = frame["pickers"][ident]
         if "labels" in node:
             return node["labels"][val - node["min"]]
         return str(val)
@@ -611,42 +682,45 @@ def run_trace(ir, actions, storage=None, saved_state=None):
             "allow_activity": allow_activity,
         }
 
-    def evaluate(e, locals_vals, locals_types, allow_activity=True):
+    def evaluate(frame, e, locals_vals, locals_types, allow_activity=True):
+        meta = frame["meta"]
+        st_types = meta["state_types"]
+        ctrl = meta["controls"]
         kind = e["kind"]
         if kind == "literal":
             return e["value"]
         if kind == "long_literal":
             return int64(e["value"])
         if kind == "state":
-            return state[e["name"]]
+            return frame["state"][e["name"]]
         if kind == "local":
             return locals_vals[e["name"]]
         if kind == "input":
-            return text[e["id"]]
+            return frame["text"][e["id"]]
         if kind == "picker_value":
-            return pickers[e["id"]]
+            return frame["pickers"][e["id"]]
         if kind == "array_get":
             arr = arrays[e["array"]]["values"]
-            idx = evaluate(e["index"], locals_vals, locals_types, allow_activity)
+            idx = evaluate(frame, e["index"], locals_vals, locals_types, allow_activity)
             if idx < 0 or idx >= len(arr):
                 raise BehaviorError("Java ArrayIndexOutOfBoundsException")
             return arr[idx]
         if kind == "call":
             fn = functions[e["function"]]
             arg_vals = [
-                _coerce_value(p["type"], evaluate(arg, locals_vals, locals_types, allow_activity))
+                _coerce_value(p["type"], evaluate(frame, arg, locals_vals, locals_types, allow_activity))
                 for arg, p in zip(e["args"], fn["params"])
             ]
             fn_locals = {p["name"]: v for p, v in zip(fn["params"], arg_vals)}
             fn_types = {p["name"]: p["type"] for p in fn["params"]}
             try:
-                execute(fn["operations"], fn_locals, fn_types, allow_activity=False, return_type=fn["return_type"])
+                execute(frame, fn["operations"], fn_locals, fn_types, allow_activity=False, return_type=fn["return_type"])
             except _ReturnSignal as sig:
                 return sig.value
             raise BehaviorError("IR function exited without returning")
         if kind == "cast":
-            val = evaluate(e["expr"], locals_vals, locals_types, allow_activity)
-            src_t = expression_type(e["expr"], state_types, control, env=make_env(locals_types, allow_activity))
+            val = evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity)
+            src_t = expression_type(e["expr"], st_types, ctrl, env=make_env(locals_types, allow_activity))
             dst_t = e["target_type"]
             if dst_t == "double":
                 return float(val)
@@ -660,16 +734,16 @@ def run_trace(ir, actions, storage=None, saved_state=None):
                 return int64(val)
             raise BehaviorError("Unsupported cast")
         if kind == "ternary":
-            cond = evaluate(e["condition"], locals_vals, locals_types, allow_activity)
+            cond = evaluate(frame, e["condition"], locals_vals, locals_types, allow_activity)
             branch = e["then"] if cond else e["else"]
-            res_t = expression_type(e, state_types, control, env=make_env(locals_types, allow_activity))
-            return _coerce_value(res_t, evaluate(branch, locals_vals, locals_types, allow_activity))
+            res_t = expression_type(e, st_types, ctrl, env=make_env(locals_types, allow_activity))
+            return _coerce_value(res_t, evaluate(frame, branch, locals_vals, locals_types, allow_activity))
         if kind == "format_fixed":
-            val = float(evaluate(e["expr"], locals_vals, locals_types, allow_activity))
+            val = float(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity))
             return format_fixed(val, e["decimals"])
         if kind == "pref_get":
-            key = evaluate(e["key"], locals_vals, locals_types, allow_activity)
-            default = evaluate(e["default"], locals_vals, locals_types, allow_activity)
+            key = evaluate(frame, e["key"], locals_vals, locals_types, allow_activity)
+            default = evaluate(frame, e["default"], locals_vals, locals_types, allow_activity)
             store = stores[e["store"]]
             if key not in store:
                 return default
@@ -678,25 +752,32 @@ def run_trace(ir, actions, storage=None, saved_state=None):
                 raise BehaviorError("Java ClassCastException on SharedPreferences key: " + key)
             return stored_v
         if kind == "has_saved_state":
-            return active_saved is not None
+            return frame["saved"] is not None
         if kind == "saved_state_get":
-            key = evaluate(e["key"], locals_vals, locals_types, allow_activity)
-            default = evaluate(e["default"], locals_vals, locals_types, allow_activity)
-            if active_saved is None or key not in active_saved:
+            key = evaluate(frame, e["key"], locals_vals, locals_types, allow_activity)
+            default = evaluate(frame, e["default"], locals_vals, locals_types, allow_activity)
+            if frame["saved"] is None or key not in frame["saved"]:
                 return default
-            stored_t, stored_v = active_saved[key]
+            stored_t, stored_v = frame["saved"][key]
             return stored_v if stored_t == e["value_type"] else default
+        if kind == "intent_extra":
+            key = evaluate(frame, e["key"], locals_vals, locals_types, allow_activity)
+            default = evaluate(frame, e["default"], locals_vals, locals_types, allow_activity)
+            tagged = (e["value_type"], key)
+            if tagged not in frame["params"]:
+                return default
+            return frame["params"][tagged]
         if kind == "to_string":
-            src_t = expression_type(e["expr"], state_types, control, env=make_env(locals_types, allow_activity))
-            return java_string(evaluate(e["expr"], locals_vals, locals_types, allow_activity), src_t)
+            src_t = expression_type(e["expr"], st_types, ctrl, env=make_env(locals_types, allow_activity))
+            return java_string(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity), src_t)
         if kind == "parse_int":
-            return parse_int(evaluate(e["expr"], locals_vals, locals_types, allow_activity))
+            return parse_int(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity))
         if kind == "parse_double":
-            return parse_digit_double(evaluate(e["expr"], locals_vals, locals_types, allow_activity), BehaviorError)
+            return parse_digit_double(evaluate(frame, e["expr"], locals_vals, locals_types, allow_activity), BehaviorError)
         if kind == "unary":
-            v = evaluate(e["operand"], locals_vals, locals_types, allow_activity)
+            v = evaluate(frame, e["operand"], locals_vals, locals_types, allow_activity)
             if e["operator"] == "-":
-                et = expression_type(e, state_types, control, env=make_env(locals_types, allow_activity))
+                et = expression_type(e, st_types, ctrl, env=make_env(locals_types, allow_activity))
                 if et == "double":
                     return -v
                 if et == "long":
@@ -704,19 +785,19 @@ def run_trace(ir, actions, storage=None, saved_state=None):
                 return int32(-v)
             return not v
         op = e["operator"]
-        a = evaluate(e["left"], locals_vals, locals_types, allow_activity)
+        a = evaluate(frame, e["left"], locals_vals, locals_types, allow_activity)
         if op == "&&":
-            return a and evaluate(e["right"], locals_vals, locals_types, allow_activity)
+            return a and evaluate(frame, e["right"], locals_vals, locals_types, allow_activity)
         if op == "||":
-            return a or evaluate(e["right"], locals_vals, locals_types, allow_activity)
-        b = evaluate(e["right"], locals_vals, locals_types, allow_activity)
+            return a or evaluate(frame, e["right"], locals_vals, locals_types, allow_activity)
+        b = evaluate(frame, e["right"], locals_vals, locals_types, allow_activity)
         env = make_env(locals_types, allow_activity)
-        lt = expression_type(e["left"], state_types, control, env=env)
-        rt = expression_type(e["right"], state_types, control, env=env)
+        lt = expression_type(e["left"], st_types, ctrl, env=env)
+        rt = expression_type(e["right"], st_types, ctrl, env=env)
         if op == "+" and "string" in (lt, rt):
             return java_string(a, lt) + java_string(b, rt)
         if op in {"+", "-", "*", "/", "%"}:
-            res_t = expression_type(e, state_types, control, env=env)
+            res_t = expression_type(e, st_types, ctrl, env=env)
             if res_t == "double":
                 af, bf = float(a), float(b)
                 if op == "+": return af + bf
@@ -739,37 +820,66 @@ def run_trace(ir, actions, storage=None, saved_state=None):
         return {"==": lambda: a == b, "!=": lambda: a != b, "<": lambda: a < b,
                 "<=": lambda: a <= b, ">": lambda: a > b, ">=": lambda: a >= b}[op]()
 
-    def execute(ops, locals_vals, locals_types, allow_activity=True, return_type=None):
+    def push_page(page_id, params=None, saved=None):
+        meta = page_meta[page_id]
+        pdef = meta["def"]
+        ctrl = meta["controls"]
+        frame = {
+            "page_id": page_id,
+            "meta": meta,
+            "state": {s["name"]: s["initial"] for s in pdef["state"]},
+            "pickers": {k: v["initial"] for k, v in ctrl.items() if v["type"] == "picker"},
+            "text": {k: v.get("text", "") for k, v in ctrl.items() if v["type"] in {"text", "button", "input"}},
+            "params": dict(params or {}),
+            "saved": deepcopy(saved) if saved is not None else None,
+        }
+        for k in frame["pickers"]:
+            frame["text"][k] = picker_display(frame, k)
+        frames.append(frame)
+        execute(frame, pdef.get("on_start", []), {}, {})
+        execute(frame, pdef.get("on_resume", []), {}, {})
+
+    def pop_page():
+        if len(frames) <= 1:
+            raise BehaviorError("Cannot finish/back from root page in trace")
+        top = frames[-1]
+        execute(top, top["meta"]["def"].get("on_pause", []), {}, {})
+        frames.pop()
+        revealed = frames[-1]
+        execute(revealed, revealed["meta"]["def"].get("on_resume", []), {}, {})
+
+    def execute(frame, ops, locals_vals, locals_types, allow_activity=True, return_type=None):
         lv = dict(locals_vals)
         lt = dict(locals_types)
+        ctrl = frame["meta"]["controls"]
         for o in ops:
             op = o["op"]
             if op == "local_decl":
-                val = _coerce_value(o["type"], evaluate(o["expr"], lv, lt, allow_activity))
+                val = _coerce_value(o["type"], evaluate(frame, o["expr"], lv, lt, allow_activity))
                 lv[o["name"]] = val
                 lt[o["name"]] = o["type"]
             elif op == "local_assign":
-                val = _coerce_value(lt[o["name"]], evaluate(o["expr"], lv, lt, allow_activity))
+                val = _coerce_value(lt[o["name"]], evaluate(frame, o["expr"], lv, lt, allow_activity))
                 lv[o["name"]] = val
             elif op == "return":
-                val = _coerce_value(return_type, evaluate(o["expr"], lv, lt, allow_activity))
+                val = _coerce_value(return_type, evaluate(frame, o["expr"], lv, lt, allow_activity))
                 raise _ReturnSignal(val)
             elif op == "assign":
-                state[o["target"]] = evaluate(o["expr"], lv, lt, allow_activity)
+                frame["state"][o["target"]] = evaluate(frame, o["expr"], lv, lt, allow_activity)
             elif op == "set_text":
-                value = evaluate(o["expr"], lv, lt, allow_activity)
-                if control[o["target"]].get("input_filter") == "digits":
+                value = evaluate(frame, o["expr"], lv, lt, allow_activity)
+                if ctrl[o["target"]].get("input_filter") == "digits":
                     value = re.sub(r"[^0-9]", "", value)
-                text[o["target"]] = value
+                frame["text"][o["target"]] = value
             elif op == "set_picker":
-                node = control[o["target"]]
-                val = evaluate(o["expr"], lv, lt, allow_activity)
+                node = ctrl[o["target"]]
+                val = evaluate(frame, o["expr"], lv, lt, allow_activity)
                 if val < node["min"]:
                     val = node["min"]
                 elif val > node["max"]:
                     val = node["max"]
-                pickers[o["target"]] = val
-                text[o["target"]] = picker_display(o["target"])
+                frame["pickers"][o["target"]] = val
+                frame["text"][o["target"]] = picker_display(frame, o["target"])
             elif op == "pref_commit":
                 store = stores[o["store"]]
                 has_clear = any(ed["action"] == "clear" for ed in o["edits"])
@@ -777,11 +887,11 @@ def run_trace(ir, actions, storage=None, saved_state=None):
                 for ed in o["edits"]:
                     if ed["action"] == "clear":
                         continue
-                    k = evaluate(ed["key"], lv, lt, allow_activity)
+                    k = evaluate(frame, ed["key"], lv, lt, allow_activity)
                     if ed["action"] == "remove":
                         staged_ops.append(("remove", k, None, None))
                     else:
-                        v = evaluate(ed["value"], lv, lt, allow_activity)
+                        v = evaluate(frame, ed["value"], lv, lt, allow_activity)
                         staged_ops.append(("put", k, ed["value_type"], v))
                 if has_clear:
                     store.clear()
@@ -790,33 +900,42 @@ def run_trace(ir, actions, storage=None, saved_state=None):
                         store.pop(k, None)
                     else:
                         store[k] = (vt, v)
+            elif op == "navigate":
+                if len(frames) >= 16:
+                    raise BehaviorError("Page navigation stack depth limit exceeded")
+                nav_params = {}
+                for p in o.get("params", []):
+                    pk = evaluate(frame, p["key"], lv, lt, allow_activity)
+                    pv = evaluate(frame, p["expr"], lv, lt, allow_activity)
+                    nav_params[(p["value_type"], pk)] = pv
+                execute(frame, frame["meta"]["def"].get("on_pause", []), {}, {})
+                push_page(o["target"], params=nav_params, saved=None)
+            elif op == "finish":
+                pop_page()
             elif op == "try":
                 try:
-                    execute(o["body"], lv, lt, allow_activity, return_type)
+                    execute(frame, o["body"], lv, lt, allow_activity, return_type)
                 except BehaviorError:
-                    execute(o["catch"], lv, lt, allow_activity, return_type)
+                    execute(frame, o["catch"], lv, lt, allow_activity, return_type)
             else:
-                branch = o["then"] if evaluate(o["condition"], lv, lt, allow_activity) else o.get("else", [])
-                execute(branch, lv, lt, allow_activity, return_type)
+                branch = o["then"] if evaluate(frame, o["condition"], lv, lt, allow_activity) else o.get("else", [])
+                execute(frame, branch, lv, lt, allow_activity, return_type)
             for k in locals_vals:
                 if k in lv:
                     locals_vals[k] = lv[k]
 
     def cold_start(keep_saved=False):
-        nonlocal state, text, pickers, active_saved
-        if not keep_saved:
-            active_saved = None
-        state = {s["name"]: s["initial"] for s in ir["state"]}
-        pickers = {k: v["initial"] for k, v in control.items() if v["type"] == "picker"}
-        text = {k: v.get("text", "") for k, v in control.items() if v["type"] in {"text", "button", "input"}}
-        for k in pickers:
-            text[k] = picker_display(k)
-        execute(ir.get("on_start", []), {}, {})
+        frames.clear()
+        push_page(entry_id, params={}, saved=saved_state if keep_saved else None)
 
     def snapshot():
-        snap = {"state": deepcopy(state), "text": deepcopy(text)}
-        if pickers:
-            snap["picker"] = deepcopy(pickers)
+        top = frames[-1]
+        snap = {"state": deepcopy(top["state"]), "text": deepcopy(top["text"])}
+        if is_multipage:
+            snap["page"] = top["page_id"]
+            snap["stack_depth"] = len(frames)
+        if top["pickers"]:
+            snap["picker"] = deepcopy(top["pickers"])
         if stores:
             snap["storage"] = {s: {k: v for k, (_, v) in kvs.items()} for s, kvs in stores.items()}
         return snap
@@ -824,28 +943,33 @@ def run_trace(ir, actions, storage=None, saved_state=None):
     cold_start(keep_saved=True)
     snapshots = [snapshot()]
     for action in actions:
-        if set(action) == {"input", "text"} and action["input"] in control and control[action["input"]]["type"] == "input" and isinstance(action["text"], str):
+        top = frames[-1]
+        ctrl = top["meta"]["controls"]
+        hmap = top["meta"]["handlers"]
+        if set(action) == {"input", "text"} and action["input"] in ctrl and ctrl[action["input"]]["type"] == "input" and isinstance(action["text"], str):
             value = action["text"]
-            if control[action["input"]].get("input_filter") == "digits":
+            if ctrl[action["input"]].get("input_filter") == "digits":
                 value = re.sub(r"[^0-9]", "", value)
-            text[action["input"]] = value
-        elif set(action) == {"click"} and action["click"] in control and "on_click" in control[action["click"]]:
-            execute(handlers[control[action["click"]]["on_click"]]["operations"], {}, {})
-        elif (set(action) == {"select", "value"} and action["select"] in control
-              and control[action["select"]]["type"] == "picker" and type(action["value"]) is int):
+            top["text"][action["input"]] = value
+        elif set(action) == {"click"} and action["click"] in ctrl and "on_click" in ctrl[action["click"]]:
+            execute(top, hmap[ctrl[action["click"]]["on_click"]]["operations"], {}, {})
+        elif (set(action) == {"select", "value"} and action["select"] in ctrl
+              and ctrl[action["select"]]["type"] == "picker" and type(action["value"]) is int):
             ident = action["select"]
-            node = control[ident]
+            node = ctrl[ident]
             val = action["value"]
             if val < node["min"] or val > node["max"]:
                 raise BehaviorError("Picker value out of range")
-            old_val = pickers[ident]
-            pickers[ident] = val
-            text[ident] = picker_display(ident)
+            old_val = top["pickers"][ident]
+            top["pickers"][ident] = val
+            top["text"][ident] = picker_display(top, ident)
             if "on_change" in node and old_val != val:
-                h = handlers[node["on_change"]]
-                execute(h["operations"], {h["param"]: val}, {h["param"]: h["param_type"]})
+                h = hmap[node["on_change"]]
+                execute(top, h["operations"], {h["param"]: val}, {h["param"]: h["param_type"]})
         elif action == {"pause": True}:
-            execute(ir.get("on_pause", []), {}, {})
+            execute(top, top["meta"]["def"].get("on_pause", []), {}, {})
+        elif action == {"back": True}:
+            pop_page()
         elif action == {"restart": True}:
             cold_start(keep_saved=False)
         else:

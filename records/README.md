@@ -18,4 +18,4 @@
 原始日志中的绝对路径保持原样，索引给出本地查看位置。比赛最终归档前需补齐
 队员人工验收、真实设备及答辩材料；当前原型的验收边界见验证记录。
 
-最新里程碑见[12月2日本地存储迁移工作日志](2026-12-02/work-log.md)和[本地存储证据索引](2026-12-02/evidence-index.json)。此前 11月11日操作台里程碑见[操作台工作日志](2026-11-11/work-log.md)和[操作台证据索引](2026-11-11/workbench-evidence-index.json)；Power Calculator 44 组 / 264 界面状态的行为对照见[11月6日真实 APK 案例](2026-11-06/work-log.md)和[设备证据索引](2026-11-06/evidence-index.json)。
+最新里程碑见[12月2日工作日志](2026-12-02/work-log.md)、[本地存储证据索引](2026-12-02/evidence-index.json)和[多页面证据索引](2026-12-02/multipage-evidence-index.json)。此前 11月11日操作台里程碑见[操作台工作日志](2026-11-11/work-log.md)和[操作台证据索引](2026-11-11/workbench-evidence-index.json)；Power Calculator 44 组 / 264 界面状态的行为对照见[11月6日真实 APK 案例](2026-11-06/work-log.md)和[设备证据索引](2026-11-06/evidence-index.json)。

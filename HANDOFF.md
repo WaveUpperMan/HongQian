@@ -17,7 +17,8 @@
   - 工程生成、主机 IR 对照（7 组 / 55 快照 + 825 全网格 0 差异，独立预期由 APK 反编译 Java 在 JDK 21 `Locale.US` 下配合持久化替身冻结于实现之前）、真实未签名 HAP 构建（SHA-256 `dd811bf587a8b47c2b344decd331a5e6d0b97d92e35d265584ea5c1b83ae4ba7`）、OpenHarmony-7.0.0.105 模拟器免签安装与持久化行为验收（**7 组 / 55 界面状态、12 次切后台 `onPause`/`onPageHide` 确认、13 次 `aa force-stop` 冷重启读回通过**）均分别留痕并通过事后独立审计（66 份布局 + 66 张 PNG 哈希重验）。
   - **自建本地存储回归夹具**（`storage-note.apk`，单列，不计入外部应用）：显式点击保存/清空，双隔离 store，1 组 / 11 快照、4 次冷重启读回通过（含 UTF-8 中文“鸿蒙持久化”、未保存强杀丢弃、覆盖写回与 `remove`/`clear`）。
   - 新增能力：受限 `SharedPreferences`（常量 store 名、`MODE_PRIVATE`、`getInt`/`getString`/`getBoolean`、`Editor` 原子提交 `commit`/`apply` → `@kit.ArkData` `preferences` + `flushSync()`）、`onPause()` → `onPageHide()`、显式警告的 `onSaveInstanceState`/`Bundle` 冷启动边界、`NumberPicker` + `R.array` + `RelativeLayout`、常量 `BuildConfig` 与同包无状态纯静态辅助类（`long`、`StringBuilder`、US `format_fixed`）、`verify_apk_case.py` 支持 `select`/`pause`/`restart` 与 `bm clean`。
-  - 最新本地全套测试：**311 passed in 40.37s**（启用 `HONGQIAN_LISTENER_APK` 与 `HONGQIAN_STORAGE_APK`），原 7 组主机对照通过。首次失败（`ndfilter-convert-first`、`pytest-after-impl-v1`、`pytest-full-v1`、`emulator-launch` 协议阻塞、`ndfilter-emulator-v1`）全部原位保留。
+  - **多页面显式 `Intent` 导航扩展**（分支 `feat/multi-page-navigation`，见 [多页面证据索引](records/2026-12-02/multipage-evidence-index.json)）：支持多 Activity 显式 `Intent` 跳转与 `String`/`int`/`boolean` 参数传递、`finish()`、`onResume()` → `onPageShow()`、多页 ArkUI 路由（`HqRuntime.ets` + `Index.ets` + `Page_<id>.ets` + `main_pages.json`），操作台补齐新诊断码中文说明。自建两页回归 `multipage-ledger.apk`（单列，不计入外部应用）在 OpenHarmony-7.0.0.105 模拟器通过 1 组 / 15 快照、2 次冷重启（含 `finish()` 与 `KEYCODE_BACK` 及跨页存储）；经筛选 121 份 F-Droid 多 Activity 样本均含 `Random`/`Toast`/剪贴板/`Spinner`/`ListView` 等未支持能力，外部真实多页面案例当前为 0。
+  - 最新本地全套测试：**324 passed in 51.77s**（启用 `HONGQIAN_LISTENER_APK`、`HONGQIAN_STORAGE_APK` 与 `HONGQIAN_MULTIPAGE_APK`），原 7 组主机对照通过。所有首次失败（`ndfilter-convert-first`、`pytest-after-impl-v1`、`pytest-full-v1`、`emulator-launch`、`ndfilter-emulator-v1`、`multipage-20261202/convert-first`、`multipage-20261202/pytest-v1`）全部原位保留。
 - 11月11日完成本地图形操作台。双击根目录的“启动鸿迁操作台.cmd”即可导入 APK。Power Calculator 从浏览器生成工程、构建、安装和启动均已实测。本轮取得真实启动窗口和截图。后台 Service 自建样例在转换时阻塞，Fossify Calculator 在预检时因 JNI 阻塞。本地全套 294 项通过。记录见 [操作台证据索引](records/2026-11-11/workbench-evidence-index.json)及[工作日志](records/2026-11-11/work-log.md)。
 - 操作台功能提交 `97470e0` 的远程 Windows 检查通过 294 项测试和 7 组主机对照。新源码证据包 `output/deliverables/HongQian-20261111-workbench.zip` 校验 394 个文件。见 [CI 回执](records/2026-11-11/workbench-ci.json)和[压缩包回执](records/2026-11-11/workbench-package-receipt.json)。
 - 首个真实外部案例：MIT许可的Power Calculator历史原始Calculator0.1.apk。
@@ -62,6 +63,7 @@ DevEco：D:/HarmonyTools/DevEco Studio；SDK API26/26.0.0.105。
 .venv/Scripts/python.exe -m hongqian doctor
 $env:HONGQIAN_LISTENER_APK='artifacts/listener-apk-20261105/build-first/listener-counter.apk'
 $env:HONGQIAN_STORAGE_APK='artifacts/storage-20261202/storage-note-build-v1/storage-note.apk'
+$env:HONGQIAN_MULTIPAGE_APK='artifacts/multipage-20261202/build-v1/multipage-ledger.apk'
 .venv/Scripts/python.exe -m pytest -q
 .venv/Scripts/python.exe scripts/verify_host_semantics.py --out artifacts/new-host-run
 ```

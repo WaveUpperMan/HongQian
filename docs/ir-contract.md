@@ -43,13 +43,29 @@ Optional top-level IR sections:
   state, widgets, or storage.
 - `on_pause`: activity operations mapped from `Activity.onPause()`, emitted as
   ArkUI `onPageHide()` on `@Entry struct Index`.
+- `on_resume`: activity operations mapped from `Activity.onResume()`, emitted as
+  ArkUI `onPageShow()`.
 - `on_save_instance_state`: bounded scalar `Bundle.put*` entries recognized from
   `Activity.onSaveInstanceState(Bundle)` with explicit warning
   `INSTANCE_STATE_COLD_START_ONLY`.
+- `entry_page` & `pages`: optional multi-page extension (`2..16` pages) when an
+  APK declares multiple direct `android.app.Activity` subclasses with exactly one
+  `MAIN`/`LAUNCHER` entry Activity. Each page entry owns its own `id`, `activity`,
+  `ui`, `state`, `on_start`, optional `on_resume`/`on_pause`/`on_save_instance_state`,
+  and `handlers`, while sharing app-level `storage`, `arrays`, and `functions`.
+  Codegen emits `pages/HqRuntime.ets`, `pages/Index.ets` (entry page), and
+  `pages/Page_<id>.ets` (secondary pages) registered in `main_pages.json`.
 
 Operations: assign(state), set_text(widget), set_picker(picker),
 local_decl(name, type, expr), local_assign(name, expr), return(expr, pure functions only),
-pref_commit(store, edits[]), if(condition, then[], else[]), try(body[], catch[]).
+pref_commit(store, edits[]), navigate(target, params[]), finish,
+if(condition, then[], else[]), try(body[], catch[]).
+`navigate` models explicit `new Intent(this, TargetActivity.class)` with typed
+`putExtra(String, int|String|boolean)` and `startActivity(intent)`, mapped to
+HarmonyOS `this.getUIContext().getRouter().pushUrl({ url, params })` with type-tagged
+parameter keys (`i:`, `s:`, `b:`). Implicit intents, undeclared target Activities,
+unlaunched intents, `startActivityForResult`, and flags must block. `finish` models
+`Activity.finish()`, mapped to `this.getUIContext().getRouter().back()`.
 `pref_commit` models an atomic `SharedPreferences.Editor` transaction
 (`clear`, `remove(key)`, `put(key, value_type, value)`) committed by `.commit()` or
 `.apply()`. Uncommitted editor writes, non-zero preference modes, and dynamic
@@ -64,8 +80,12 @@ state(name), local(name), input(id), picker_value(id), array_get(array, index),
 call(function, args[]), cast(target_type, expr), ternary(condition, then, else),
 format_fixed(decimals 0..6, expr), pref_get(store, key, value_type, default),
 has_saved_state, saved_state_get(key, value_type, default),
+intent_extra(key, value_type, default),
 binary(operator + - * / % == != < <= > >= && ||, left, right),
 unary(operator - !, operand), to_string(expr), parse_int(expr), parse_double(expr).
+`intent_extra` models `getIntent().getStringExtra(k)` (default `""` with warning
+`INTENT_STRING_EXTRA_EMPTY_DEFAULT`), `getIntExtra(k, def)`, and `getBooleanExtra(k, def)`,
+read via `HqRouteHelper` from `this.getUIContext().getRouter().getParams()`.
 String concatenation uses operator + when either operand is string.
 `input(id)` is the current input widget string, not its initial value.
 `set_text` evaluates its expression once and updates that widget's stored string.

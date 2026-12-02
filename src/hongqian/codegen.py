@@ -38,15 +38,10 @@ def _has_kind_or_type(node, predicate):
     return False
 
 
-def render_page(ir):
-    states, controls = validate_ir(ir)
+def _ir_feature_flags(ir):
     arrays = ir.get("arrays", {})
     functions = {fn["name"]: fn for fn in ir.get("functions", [])}
     stores = {entry["store"] for entry in ir.get("storage", [])}
-    has_storage = bool(stores)
-    has_arrays = bool(arrays)
-    has_functions = bool(functions)
-
     has_double = _has_kind_or_type(
         ir,
         lambda d: (
@@ -67,15 +62,175 @@ def render_page(ir):
             or d.get("return_type") == "long"
         ),
     )
+    return {
+        "arrays": arrays,
+        "functions": functions,
+        "stores": stores,
+        "has_storage": bool(stores),
+        "has_arrays": bool(arrays),
+        "has_functions": bool(functions),
+        "has_double": has_double,
+        "has_long": has_long,
+    }
 
-    def make_env(locals_map, allow_activity=True):
-        return {
-            "locals": locals_map,
-            "stores": stores,
-            "arrays": arrays,
-            "functions": functions,
-            "allow_activity": allow_activity,
-        }
+
+def _emit_helpers(ir, flags, *, export_prefix="", route_helper=False):
+    lines = []
+    if flags["has_storage"]:
+        lines += [
+            "import { common } from '@kit.AbilityKit';",
+            "import { preferences } from '@kit.ArkData';",
+            "",
+        ]
+    lines += [
+        f"{export_prefix}class JavaInt {{",
+        "  static add(a: number, b: number): number { return (a + b) | 0; }",
+        "  static sub(a: number, b: number): number { return (a - b) | 0; }",
+        "  static mul(a: number, b: number): number { return Math.imul(a, b); }",
+        "  static neg(a: number): number { return (-a) | 0; }",
+        "  static div(a: number, b: number): number {",
+        "    if (b === 0) { throw new Error('Java ArithmeticException: divide by zero'); }",
+        "    return Math.trunc(a / b) | 0;", "  }",
+        "  static rem(a: number, b: number): number {",
+        "    if (b === 0) { throw new Error('Java ArithmeticException: divide by zero'); }",
+        "    return (a % b) | 0;", "  }",
+        "  static digit(code: number): number {",
+        "    for (const start of " + json.dumps(JAVA_DIGIT_STARTS) + ") {",
+        "      const digit: number = code - start;",
+        "      if (digit >= 0 && digit < 10) { return digit; }",
+        "    }", "    return -1;", "  }",
+        "  static parse(value: string): number {",
+        "    if (value.length === 0) { throw new Error('Java NumberFormatException'); }",
+        "    const negative: boolean = value.charCodeAt(0) === 45;",
+        "    let index: number = (negative || value.charCodeAt(0) === 43) ? 1 : 0;",
+        "    if (index === value.length) { throw new Error('Java NumberFormatException'); }",
+        "    const limit: number = negative ? 2147483648 : 2147483647;",
+        "    let result: number = 0;",
+        "    for (; index < value.length; index++) {",
+        "      const digit: number = JavaInt.digit(value.charCodeAt(index));",
+        "      if (digit < 0 || result > Math.floor((limit - digit) / 10)) { throw new Error('Java NumberFormatException'); }",
+        "      result = result * 10 + digit;",
+        "    }", "    return (negative ? -result : result) | 0;", "  }", "}", "",
+    ]
+    if flags["has_long"]:
+        lines += [
+            f"{export_prefix}class JavaLong {{",
+            "  static add(a: bigint, b: bigint): bigint { return BigInt.asIntN(64, a + b); }",
+            "  static sub(a: bigint, b: bigint): bigint { return BigInt.asIntN(64, a - b); }",
+            "  static mul(a: bigint, b: bigint): bigint { return BigInt.asIntN(64, a * b); }",
+            "  static neg(a: bigint): bigint { return BigInt.asIntN(64, -a); }",
+            "  static div(a: bigint, b: bigint): bigint {",
+            "    if (b === 0n) { throw new Error('Java ArithmeticException: divide by zero'); }",
+            "    return BigInt.asIntN(64, a / b);",
+            "  }",
+            "  static rem(a: bigint, b: bigint): bigint {",
+            "    if (b === 0n) { throw new Error('Java ArithmeticException: divide by zero'); }",
+            "    return BigInt.asIntN(64, a % b);",
+            "  }",
+            "  static fromDouble(value: number): bigint {",
+            "    if (Number.isNaN(value)) { return 0n; }",
+            "    if (value >= 9223372036854775808.0) { return 9223372036854775807n; }",
+            "    if (value <= -9223372036854775808.0) { return -9223372036854775808n; }",
+            "    return BigInt(Math.trunc(value));",
+            "  }",
+            "}",
+            "",
+        ]
+    if flags["has_double"]:
+        dbl_lines = ARKTS_DOUBLE.splitlines()
+        if export_prefix and dbl_lines and dbl_lines[0].startswith("class "):
+            dbl_lines[0] = export_prefix + dbl_lines[0]
+        lines += dbl_lines + [""]
+    if flags["has_arrays"]:
+        lines += [
+            f"{export_prefix}class JavaArray {{",
+            "  static getNumber(arr: number[], index: number): number {",
+            "    if (index < 0 || index >= arr.length) { throw new Error('Java ArrayIndexOutOfBoundsException'); }",
+            "    return arr[index];",
+            "  }",
+            "  static getString(arr: string[], index: number): string {",
+            "    if (index < 0 || index >= arr.length) { throw new Error('Java ArrayIndexOutOfBoundsException'); }",
+            "    return arr[index];",
+            "  }",
+            "}",
+            "",
+        ]
+        for arr_name, spec in flags["arrays"].items():
+            ts_elem = "string" if spec["element_type"] == "string" else "number"
+            vals = ", ".join(quoted(v) for v in spec["values"])
+            lines.append(f"{export_prefix}const HQ_ARR_{arr_name}: {ts_elem}[] = [{vals}];")
+        lines.append("")
+    if flags["has_storage"]:
+        lines += [
+            f"{export_prefix}class JavaPrefs {{",
+            "  static open(storeName: string): preferences.Preferences {",
+            "    const ctx: common.UIAbilityContext | undefined = AppStorage.get<common.UIAbilityContext>('hqContext');",
+            "    if (ctx === undefined) { throw new Error('HongQian: missing UIAbilityContext for preferences'); }",
+            "    return preferences.getPreferencesSync(ctx, { name: storeName });",
+            "  }",
+            "  static getInt(storeName: string, key: string, defValue: number): number {",
+            "    const v: preferences.ValueType = JavaPrefs.open(storeName).getSync(key, defValue);",
+            "    return typeof v === 'number' ? (v | 0) : defValue;",
+            "  }",
+            "  static getString(storeName: string, key: string, defValue: string): string {",
+            "    const v: preferences.ValueType = JavaPrefs.open(storeName).getSync(key, defValue);",
+            "    return typeof v === 'string' ? v : defValue;",
+            "  }",
+            "  static getBool(storeName: string, key: string, defValue: boolean): boolean {",
+            "    const v: preferences.ValueType = JavaPrefs.open(storeName).getSync(key, defValue);",
+            "    return typeof v === 'boolean' ? v : defValue;",
+            "  }",
+            "}",
+            "",
+        ]
+    if route_helper:
+        lines += [
+            f"{export_prefix}class HqRouteHelper {{",
+            "  static getInt(raw: Object | undefined, key: string, defValue: number): number {",
+            "    if (raw === undefined || raw === null) { return defValue; }",
+            "    const rec: Record<string, string | number | boolean> = raw as Record<string, string | number | boolean>;",
+            "    const v: string | number | boolean | undefined = rec['i:' + key];",
+            "    return typeof v === 'number' ? (v | 0) : defValue;",
+            "  }",
+            "  static getString(raw: Object | undefined, key: string, defValue: string): string {",
+            "    if (raw === undefined || raw === null) { return defValue; }",
+            "    const rec: Record<string, string | number | boolean> = raw as Record<string, string | number | boolean>;",
+            "    const v: string | number | boolean | undefined = rec['s:' + key];",
+            "    return typeof v === 'string' ? v : defValue;",
+            "  }",
+            "  static getBool(raw: Object | undefined, key: string, defValue: boolean): boolean {",
+            "    if (raw === undefined || raw === null) { return defValue; }",
+            "    const rec: Record<string, string | number | boolean> = raw as Record<string, string | number | boolean>;",
+            "    const v: string | number | boolean | undefined = rec['b:' + key];",
+            "    return typeof v === 'boolean' ? v : defValue;",
+            "  }",
+            "}",
+            "",
+        ]
+    if flags["has_functions"]:
+        _, _, ops_emitter = _make_emitters({}, {}, flags, {})
+        lines.append(f"{export_prefix}class HqFunctions {{")
+        for fn in ir.get("functions", []):
+            params = ", ".join(f"l_{p['name']}: {_ts_type(p['type'])}" for p in fn["params"])
+            fn_env = {
+                "locals": {p["name"]: p["type"] for p in fn["params"]},
+                "stores": set(),
+                "arrays": flags["arrays"],
+                "functions": flags["functions"],
+                "allow_activity": False,
+            }
+            lines += [
+                f"  static f_{fn['name']}({params}): {_ts_type(fn['return_type'])} {{",
+                *ops_emitter(fn["operations"], fn_env, level=2, return_type=fn["return_type"]),
+                "  }",
+            ]
+        lines += ["}", ""]
+    return lines
+
+
+def _make_emitters(states, controls, flags, page_urls):
+    arrays = flags["arrays"]
+    functions = flags["functions"]
 
     def type_of(e, env):
         return expression_type(e, states, controls, env=env)
@@ -156,6 +311,12 @@ def render_page(ir):
             return "false"
         if kind == "saved_state_get":
             return expr(e["default"], env)
+        if kind == "intent_extra":
+            fn_name = {"int": "getInt", "string": "getString", "bool": "getBool"}[e["value_type"]]
+            return (
+                "HqRouteHelper." + fn_name + "(this.getUIContext().getRouter().getParams(), "
+                + expr(e["key"], env) + ", " + expr(e["default"], env) + ")"
+            )
         if kind == "to_string":
             return as_text(e["expr"], env)
         if kind == "parse_int":
@@ -197,7 +358,7 @@ def render_page(ir):
         a, b = expr(e["left"], env), expr(e["right"], env)
         return "(" + a + " " + op + " " + b + ")"
 
-    commit_counter = [0]
+    counter = [0]
 
     def ops(items, env, level=2, return_type=None):
         lines = []
@@ -230,8 +391,8 @@ def render_page(ir):
                     + ", Math.max(" + str(node["min"]) + ", " + val + "));"
                 )
             elif op == "pref_commit":
-                cid = commit_counter[0]
-                commit_counter[0] += 1
+                cid = counter[0]
+                counter[0] += 1
                 store_var = "hqStore" + str(cid)
                 has_clear = any(ed["action"] == "clear" for ed in o["edits"])
                 lines.append(indent + "{")
@@ -259,6 +420,22 @@ def render_page(ir):
                         lines.append(inner + f"{store_var}.putSync({kvar}, {vvar});")
                 lines.append(inner + f"{store_var}.flushSync();")
                 lines.append(indent + "}")
+            elif op == "navigate":
+                nid = counter[0]
+                counter[0] += 1
+                pvar = f"hqNav{nid}"
+                url = page_urls[o["target"]]
+                lines.append(indent + "{")
+                inner = indent + "  "
+                lines.append(inner + f"const {pvar}: Record<string, string | number | boolean> = {{}};")
+                tag_map = {"int": "i:", "string": "s:", "bool": "b:"}
+                for p in o.get("params", []):
+                    tag = tag_map[p["value_type"]]
+                    lines.append(inner + f"{pvar}[{quoted(tag)} + " + expr(p["key"], local_env) + "] = " + expr(p["expr"], local_env) + ";")
+                lines.append(inner + f"this.getUIContext().getRouter().pushUrl({{ url: {quoted(url)}, params: {pvar} }});")
+                lines.append(indent + "}")
+            elif op == "finish":
+                lines.append(indent + "this.getUIContext().getRouter().back();")
             elif op == "try":
                 lines += [indent + "try {", *ops(o["body"], local_env, level + 1, return_type), indent + "} catch (hqError) {",
                           *ops(o["catch"], local_env, level + 1, return_type), indent + "}"]
@@ -268,111 +445,21 @@ def render_page(ir):
                           *ops(o.get("else", []), local_env, level + 1, return_type), indent + "}"]
         return lines
 
-    lines = ["// Generated from APK-only IR. Device behavior has not been verified."]
-    if has_storage:
-        lines += [
-            "import { common } from '@kit.AbilityKit';",
-            "import { preferences } from '@kit.ArkData';",
-            "",
-        ]
-    lines += [
-        "class JavaInt {",
-        "  static add(a: number, b: number): number { return (a + b) | 0; }",
-        "  static sub(a: number, b: number): number { return (a - b) | 0; }",
-        "  static mul(a: number, b: number): number { return Math.imul(a, b); }",
-        "  static neg(a: number): number { return (-a) | 0; }",
-        "  static div(a: number, b: number): number {",
-        "    if (b === 0) { throw new Error('Java ArithmeticException: divide by zero'); }",
-        "    return Math.trunc(a / b) | 0;", "  }",
-        "  static rem(a: number, b: number): number {",
-        "    if (b === 0) { throw new Error('Java ArithmeticException: divide by zero'); }",
-        "    return (a % b) | 0;", "  }",
-        "  static digit(code: number): number {",
-        "    for (const start of " + json.dumps(JAVA_DIGIT_STARTS) + ") {",
-        "      const digit: number = code - start;",
-        "      if (digit >= 0 && digit < 10) { return digit; }",
-        "    }", "    return -1;", "  }",
-        "  static parse(value: string): number {",
-        "    if (value.length === 0) { throw new Error('Java NumberFormatException'); }",
-        "    const negative: boolean = value.charCodeAt(0) === 45;",
-        "    let index: number = (negative || value.charCodeAt(0) === 43) ? 1 : 0;",
-        "    if (index === value.length) { throw new Error('Java NumberFormatException'); }",
-        "    const limit: number = negative ? 2147483648 : 2147483647;",
-        "    let result: number = 0;",
-        "    for (; index < value.length; index++) {",
-        "      const digit: number = JavaInt.digit(value.charCodeAt(index));",
-        "      if (digit < 0 || result > Math.floor((limit - digit) / 10)) { throw new Error('Java NumberFormatException'); }",
-        "      result = result * 10 + digit;",
-        "    }", "    return (negative ? -result : result) | 0;", "  }", "}", "",
-    ]
-    if has_long:
-        lines += [
-            "class JavaLong {",
-            "  static add(a: bigint, b: bigint): bigint { return BigInt.asIntN(64, a + b); }",
-            "  static sub(a: bigint, b: bigint): bigint { return BigInt.asIntN(64, a - b); }",
-            "  static mul(a: bigint, b: bigint): bigint { return BigInt.asIntN(64, a * b); }",
-            "  static neg(a: bigint): bigint { return BigInt.asIntN(64, -a); }",
-            "  static div(a: bigint, b: bigint): bigint {",
-            "    if (b === 0n) { throw new Error('Java ArithmeticException: divide by zero'); }",
-            "    return BigInt.asIntN(64, a / b);",
-            "  }",
-            "  static rem(a: bigint, b: bigint): bigint {",
-            "    if (b === 0n) { throw new Error('Java ArithmeticException: divide by zero'); }",
-            "    return BigInt.asIntN(64, a % b);",
-            "  }",
-            "  static fromDouble(value: number): bigint {",
-            "    if (Number.isNaN(value)) { return 0n; }",
-            "    if (value >= 9223372036854775808.0) { return 9223372036854775807n; }",
-            "    if (value <= -9223372036854775808.0) { return -9223372036854775808n; }",
-            "    return BigInt(Math.trunc(value));",
-            "  }",
-            "}",
-            "",
-        ]
-    if has_double:
-        lines += ARKTS_DOUBLE.splitlines() + [""]
-    if has_arrays:
-        lines += [
-            "class JavaArray {",
-            "  static getNumber(arr: number[], index: number): number {",
-            "    if (index < 0 || index >= arr.length) { throw new Error('Java ArrayIndexOutOfBoundsException'); }",
-            "    return arr[index];",
-            "  }",
-            "  static getString(arr: string[], index: number): string {",
-            "    if (index < 0 || index >= arr.length) { throw new Error('Java ArrayIndexOutOfBoundsException'); }",
-            "    return arr[index];",
-            "  }",
-            "}",
-            "",
-        ]
-        for arr_name, spec in arrays.items():
-            ts_elem = "string" if spec["element_type"] == "string" else "number"
-            vals = ", ".join(quoted(v) for v in spec["values"])
-            lines.append(f"const HQ_ARR_{arr_name}: {ts_elem}[] = [{vals}];")
-        lines.append("")
-    if has_storage:
-        lines += [
-            "class JavaPrefs {",
-            "  static open(storeName: string): preferences.Preferences {",
-            "    const ctx: common.UIAbilityContext | undefined = AppStorage.get<common.UIAbilityContext>('hqContext');",
-            "    if (ctx === undefined) { throw new Error('HongQian: missing UIAbilityContext for preferences'); }",
-            "    return preferences.getPreferencesSync(ctx, { name: storeName });",
-            "  }",
-            "  static getInt(storeName: string, key: string, defValue: number): number {",
-            "    const v: preferences.ValueType = JavaPrefs.open(storeName).getSync(key, defValue);",
-            "    return typeof v === 'number' ? (v | 0) : defValue;",
-            "  }",
-            "  static getString(storeName: string, key: string, defValue: string): string {",
-            "    const v: preferences.ValueType = JavaPrefs.open(storeName).getSync(key, defValue);",
-            "    return typeof v === 'string' ? v : defValue;",
-            "  }",
-            "  static getBool(storeName: string, key: string, defValue: boolean): boolean {",
-            "    const v: preferences.ValueType = JavaPrefs.open(storeName).getSync(key, defValue);",
-            "    return typeof v === 'boolean' ? v : defValue;",
-            "  }",
-            "}",
-            "",
-        ]
+    return type_of, expr, ops
+
+
+def _render_struct(page_spec, struct_name, flags, page_urls):
+    controls = widgets(page_spec)
+    states = {s["name"]: s["type"] for s in page_spec["state"]}
+    _, _, ops = _make_emitters(states, controls, flags, page_urls)
+    base_env = {
+        "locals": {},
+        "stores": flags["stores"],
+        "arrays": flags["arrays"],
+        "functions": flags["functions"],
+        "allow_activity": True,
+    }
+    lines = []
     for ident, w in controls.items():
         if w["type"] == "picker" and "labels" in w:
             vals = ", ".join(quoted(v) for v in w["labels"])
@@ -380,30 +467,19 @@ def render_page(ir):
     if any(w["type"] == "picker" and "labels" in w for w in controls.values()):
         lines.append("")
 
-    if has_functions:
-        lines.append("class HqFunctions {")
-        for fn in ir.get("functions", []):
-            params = ", ".join(f"l_{p['name']}: {_ts_type(p['type'])}" for p in fn["params"])
-            fn_env = make_env({p["name"]: p["type"] for p in fn["params"]}, allow_activity=False)
-            lines += [
-                f"  static f_{fn['name']}({params}): {_ts_type(fn['return_type'])} {{",
-                *ops(fn["operations"], fn_env, level=2, return_type=fn["return_type"]),
-                "  }",
-            ]
-        lines += ["}", ""]
-
-    lines += ["@Entry", "@Component", "struct Index {"]
-    for s in ir["state"]:
+    lines += ["@Entry", "@Component", f"struct {struct_name} {{"]
+    for s in page_spec["state"]:
         lines.append("  @State private s_" + s["name"] + ": " + _ts_type(s["type"]) + " = " + quoted(s["initial"]) + ";")
     for ident, w in controls.items():
         if w["type"] in {"text", "input", "button"}:
             lines.append("  @State private w_" + ident + ": string = " + quoted(w.get("text", "")) + ";")
         elif w["type"] == "picker":
             lines.append("  @State private w_" + ident + "_val: number = " + str(w["initial"]) + ";")
-    base_env = make_env({}, allow_activity=True)
-    lines += ["", "  aboutToAppear(): void {", *ops(ir.get("on_start", []), base_env), "  }"]
-    if ir.get("on_pause"):
-        lines += ["", "  onPageHide(): void {", *ops(ir.get("on_pause", []), base_env), "  }"]
+    lines += ["", "  aboutToAppear(): void {", *ops(page_spec.get("on_start", []), base_env), "  }"]
+    if page_spec.get("on_resume"):
+        lines += ["", "  onPageShow(): void {", *ops(page_spec.get("on_resume", []), base_env), "  }"]
+    if page_spec.get("on_pause"):
+        lines += ["", "  onPageHide(): void {", *ops(page_spec.get("on_pause", []), base_env), "  }"]
     for ident, w in controls.items():
         if w["type"] == "picker":
             if "labels" in w:
@@ -428,9 +504,9 @@ def render_page(ir):
                 step_lines.append(f"      this.h_{w['on_change']}(next);")
             step_lines += ["    }", "  }"]
             lines += ["", *step_lines]
-    for handler in ir["handlers"]:
+    for handler in page_spec["handlers"]:
         if "param" in handler:
-            h_env = make_env({handler["param"]: handler["param_type"]}, allow_activity=True)
+            h_env = {**base_env, "locals": {handler["param"]: handler["param_type"]}}
             sig = f"l_{handler['param']}: {_ts_type(handler['param_type'])}"
         else:
             h_env = base_env
@@ -472,8 +548,67 @@ def render_page(ir):
             line += ".onClick(() => { this.h_" + w["on_click"] + "(); })"
         return [line]
 
-    lines += ["", "  build() {", "    Column({ space: 16 }) {", *ui(ir["ui"], 3), "    }.padding(24).width('100%').height('100%')", "  }", "}", ""]
-    return "\n".join(lines)
+    lines += ["", "  build() {", "    Column({ space: 16 }) {", *ui(page_spec["ui"], 3), "    }.padding(24).width('100%').height('100%')", "  }", "}", ""]
+    return lines
+
+
+def render_pages(ir):
+    """Return (main_pages_src_list, {relative_ets_path: source_text})."""
+    validate_ir(ir)
+    flags = _ir_feature_flags(ir)
+    if "pages" not in ir:
+        has_route = _has_kind_or_type(ir, lambda d: d.get("kind") == "intent_extra")
+        lines = ["// Generated from APK-only IR. Device behavior has not been verified."]
+        lines += _emit_helpers(ir, flags, export_prefix="", route_helper=has_route)
+        lines += _render_struct(ir, "Index", flags, {})
+        return ["pages/Index"], {"entry/src/main/ets/pages/Index.ets": "\n".join(lines)}
+
+    entry_id = ir["entry_page"]
+    page_urls = {}
+    main_pages = ["pages/Index"]
+    for p in ir["pages"]:
+        if p["id"] == entry_id:
+            page_urls[p["id"]] = "pages/Index"
+        else:
+            url = "pages/Page_" + p["id"]
+            page_urls[p["id"]] = url
+            main_pages.append(url)
+
+    runtime_lines = ["// Shared generated runtime for multi-page APK-only IR."]
+    runtime_lines += _emit_helpers(ir, flags, export_prefix="export ", route_helper=True)
+    files = {"entry/src/main/ets/pages/HqRuntime.ets": "\n".join(runtime_lines)}
+
+    exports = ["JavaInt", "HqRouteHelper"]
+    if flags["has_long"]:
+        exports.append("JavaLong")
+    if flags["has_double"]:
+        exports.append("JavaDouble")
+    if flags["has_arrays"]:
+        exports.append("JavaArray")
+        exports.extend("HQ_ARR_" + name for name in flags["arrays"])
+    if flags["has_storage"]:
+        exports.append("JavaPrefs")
+    if flags["has_functions"]:
+        exports.append("HqFunctions")
+
+    for p in ir["pages"]:
+        is_entry = p["id"] == entry_id
+        struct_name = "Index" if is_entry else "Page_" + p["id"]
+        rel_path = "entry/src/main/ets/pages/" + struct_name + ".ets"
+        page_lines = ["// Generated from APK-only IR. Device behavior has not been verified."]
+        if _has_kind_or_type(p, lambda d: d.get("op") == "pref_commit"):
+            page_lines.append("import { preferences } from '@kit.ArkData';")
+        page_lines.append("import { " + ", ".join(exports) + " } from './HqRuntime';")
+        page_lines.append("")
+        page_lines += _render_struct(p, struct_name, flags, page_urls)
+        files[rel_path] = "\n".join(page_lines)
+
+    return main_pages, files
+
+
+def render_page(ir):
+    _, files = render_pages(ir)
+    return files["entry/src/main/ets/pages/Index.ets"]
 
 
 def generate_project(ir, output_dir, sdk_version="6.0.0(20)"):
@@ -485,7 +620,7 @@ def generate_project(ir, output_dir, sdk_version="6.0.0(20)"):
     validate_ir(ir)
     if not isinstance(sdk_version, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:\([0-9]+\))?", sdk_version):
         raise ValueError("Expected minimum SDK version such as 6.0.0(20) or 26.0.0")
-    page = render_page(ir)
+    main_pages, ets_files = render_pages(ir)
     output = Path(output_dir)
     if output.exists() and any(output.iterdir()):
         raise FileExistsError("Refusing nonempty project directory")
@@ -514,7 +649,7 @@ def generate_project(ir, output_dir, sdk_version="6.0.0(20)"):
     write("entry/src/main/resources/base/media/app_icon.svg", icon)
     write("entry/src/main/resources/base/element/string.json", {"string": [{"name": "app_name", "value": "HongQian Migrated"}, {"name": "module_desc", "value": "APK-only migration prototype"}]})
     write("entry/src/main/resources/base/element/color.json", {"color": [{"name": "start_window_background", "value": "#FFFFFF"}]})
-    write("entry/src/main/resources/base/profile/main_pages.json", {"src": ["pages/Index"]})
+    write("entry/src/main/resources/base/profile/main_pages.json", {"src": main_pages})
     if ir.get("storage"):
         entry_ability = (
             "import { AbilityConstant, common, UIAbility, Want } from '@kit.AbilityKit';\n"
@@ -540,7 +675,8 @@ def generate_project(ir, output_dir, sdk_version="6.0.0(20)"):
             "}\n"
         )
     write("entry/src/main/ets/entryability/EntryAbility.ets", entry_ability)
-    write("entry/src/main/ets/pages/Index.ets", page)
+    for rel_path, source_text in ets_files.items():
+        write(rel_path, source_text)
     write("migration-ir.json", ir)
     write("MIGRATION_STATUS.json", {"source_apk_sha256": ir["source"]["sha256"], "native_project_generated": True, "harmony_build": "not_run", "signing": "not_run", "installation": "not_run", "harmony_emulator_behavior": "not_run", "harmony_device_behavior": "not_run", "device_behavior_comparison": "not_run", "sdk_version_requested": sdk_version})
     write("README.md", "# Generated HarmonyOS project\n\nGenerated from an APK-only bounded IR. Open this folder in DevEco Studio.\nInstall the configured SDK, synchronize dependencies, configure your own HarmonyOS\ndebug signature, then build and run. No signing key or original Android identity\nis included. Generation alone does not prove compilation or behavioral parity.\n\nSee MIGRATION_STATUS.json for actual verification status. Basic layout and theme\nfidelity are not verified. Java arithmetic errors are surfaced, not silently\nconverted to NaN. A successful build and real-device comparison remain required.\n")

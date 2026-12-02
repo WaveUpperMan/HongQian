@@ -1,0 +1,73 @@
+{
+  "date": "2026-12-02",
+  "scope": "Bounded multi-page explicit Intent navigation (pushUrl/getParams/back) + onResume/onPageShow + cross-page SharedPreferences; self-authored binary DEX regression (not an external real app)",
+  "branch": "feat/multi-page-navigation",
+  "stacked_on_commit": "46528f4",
+  "external_multipage_screening": {
+    "fdroid_apks_screened": 121,
+    "external_multipage_migrated_count": 0,
+    "note": "Screened external multi-Activity F-Droid APKs (e.g., com.tmendes.dadosd, Bodha Converter, KanaDrill, PhoneFoneFun, CEToolbox, Score Tarot, Units) depend on unsupported APIs such as Random, ClipboardManager, Toast, Spinner, PreferenceActivity, ListView, or AppCompat; none were edited to force a pass."
+  },
+  "self_authored_multipage_case": {
+    "case_name": "multipage_ledger_self_authored",
+    "provenance": "self_authored_fixture",
+    "external_real_application": false,
+    "source_apk_sha256": "b9810e13a45131e196a7261257cd67f604479234daa8790b26ec01fd6790e1e2",
+    "oracle_sha256": "aadea3ce5168850360847cf328da47f20f6e35cf4c34d7bfb37a55692ac4411b",
+    "summary_path": "D:\\HarmonyTools\\evaluation\\20261202\\multipage-emulator-v1\\summary.json",
+    "summary_sha256": "359d0aba15fa2bb7de9b0e4a251687c3a434890816647de453132ebb7083110f",
+    "hap_sha256": "4e0af8d3e5dffe53a3d2ac2269de3959d7557cc9534f526477f4ad797e1699b6",
+    "stages": {
+      "project_generation": "passed (HqRuntime.ets + Index.ets + Page_DetailActivity.ets + main_pages.json)",
+      "host_semantics": "passed (1 trace / 15 snapshots)",
+      "harmony_build": "passed_unsigned",
+      "installation": "passed_emulator_unsigned",
+      "emulator_multipage_and_persistence_behavior": "passed_emulator"
+    },
+    "traces": 1,
+    "host_snapshots": 15,
+    "emulator_snapshots": 15,
+    "png_hashes_rechecked": 15,
+    "actual_layouts_rechecked": 15,
+    "persistence_restarts_verified": 2,
+    "device_commands": 129,
+    "device": {
+      "guest_fullname": "OpenHarmony-7.0.0.105",
+      "api_version": "26",
+      "model": "emulator",
+      "boot_completed": "true",
+      "manufacturer": "HUAWEI",
+      "release_type": "Release"
+    },
+    "passed": true
+  },
+  "audit": {
+    "path": "artifacts/multipage-20261202/milestone-audit-v1/audit.json",
+    "sha256": "8923fa3c9a7a01906e8357ae283d26723a0be9902b9c3d1f1df55995deb4620e"
+  },
+  "local_tests": {
+    "passed": 324,
+    "summary": "324 passed in 51.77s",
+    "raw_log": {
+      "path": "artifacts/multipage-20261202/pytest-v2/stdout.log",
+      "sha256": "fcf4206da69f0cf0df2e9c4b425850b0e54c46eaa90bfdd4c9b5ac1b31ec26cf"
+    }
+  },
+  "legacy_host_comparison": {
+    "path": "artifacts/multipage-20261202/legacy-host-v1/summary.json",
+    "sha256": "64669cc534ad1cfcf4a61041e25de0cc20356df2ff5185b7c661cfcc3f0ae0b2",
+    "trace_cases": 7,
+    "passed": true
+  },
+  "historical_failures_preserved": [
+    "artifacts/multipage-20261202/convert-first",
+    "artifacts/multipage-20261202/pytest-v1"
+  ],
+  "not_run": [
+    "external_multipage_real_apk",
+    "developer_signing",
+    "physical_harmony_device",
+    "android_device",
+    "cross_device_equivalence"
+  ]
+}
