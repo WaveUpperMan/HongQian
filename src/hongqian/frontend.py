@@ -16,7 +16,8 @@ import xml.etree.ElementTree as ET
 import zipfile
 import javalang
 from javalang import tree as J
-from .helper_classes import PureStaticHelper, load_helper_class, parse_scalar_literal, validate_build_config
+from .decimal_math import parse_decimal_format_pattern
+from .helper_classes import PureStaticHelper, StatefulModelHelper, load_helper_class, parse_scalar_literal, validate_build_config
 from .semantics import IDENTIFIER, Unsupported, expression_type, validate_ir, validate_store_name, widgets
 
 ANDROID = "{http://schemas.android.com/apk/res/android}"
@@ -24,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RESERVED_LIFECYCLE_METHODS = {
     "onCreate", "onStart", "onResume", "onPause", "onStop", "onDestroy", "onRestart",
     "onSaveInstanceState", "onRestoreInstanceState", "onBackPressed", "onActivityResult",
-    "onCreateOptionsMenu", "onOptionsItemSelected", "onNewIntent", "finish",
+    "onCreateOptionsMenu", "onOptionsItemSelected", "onNewIntent", "onKeyDown", "finish",
 }
 
 
@@ -57,10 +58,12 @@ def empty_ir(sha):
 
 
 class Translator:
-    def __init__(self, ir, resources, helpers=None, page_ir=None, page_targets=None):
+    def __init__(self, ir, resources, helpers=None, page_ir=None, page_targets=None, shared_models=None, page_meta=None):
         self.ir = ir
         self.page = page_ir if page_ir is not None else ir
         self.page_targets = dict(page_targets or {})
+        self.shared_models = dict(shared_models or {})
+        self.page_meta = dict(page_meta or {})
         self.resources = resources
         self.helpers = helpers or {}
         self.bindings = {}
@@ -76,6 +79,7 @@ class Translator:
         self.local_resources = set()
         self.local_arrays = {}
         self.local_scalars = {}
+        self.local_decimal_formats = {}
         self.caller_local_types = {}
         self.decimal_formats = {}
         self.inner_focus_classes = {}
@@ -86,6 +90,11 @@ class Translator:
         self.current_inner_class = None
         self.allow_startup_locals = False
         self.in_listener = False
+        self.in_seekbar_listener = False
+        self.is_list_activity = False
+        self.implements_seekbar_listener = False
+        self.ignored_image_ids = set()
+        self.menu_items = []
         self.dynamic_handlers = {}
         self.methods = {}
         self.used_methods = set()
@@ -99,6 +108,10 @@ class Translator:
         self.used_string_extra = False
         self.used_locale_decimal_format = False
         self.used_empty_options_menu = False
+        self.used_cosmetic_image = False
+        self.used_toast = False
+        self.used_external_view_intent = False
+        self.used_list_text_filter = False
         self.ids = {}
         public = resources / "res/values/public.xml"
         if public.exists():
@@ -172,10 +185,10 @@ class Translator:
         return self.resolves_type(reference, f"{outer_qualified}.{inner_name}")
 
     def widget_type(self, reference):
-        for name in ("TextView", "EditText", "Button", "NumberPicker"):
+        for name in ("TextView", "EditText", "Button", "NumberPicker", "SeekBar", "ListView"):
             if self.resolves_type(reference, "android.widget." + name):
                 return name
-        raise Unsupported("Widget type must resolve to android.widget.TextView/EditText/Button/NumberPicker")
+        raise Unsupported("Widget type must resolve to android.widget.TextView/EditText/Button/NumberPicker/SeekBar/ListView")
 
     def is_shared_prefs_type(self, reference):
         return self.resolves_type(reference, "android.content.SharedPreferences")
@@ -218,11 +231,32 @@ class Translator:
             return False
         for qualified in (
             "android.view.View", "android.widget.TextView",
-            "android.widget.EditText", "android.widget.Button", "android.widget.NumberPicker",
+            "android.widget.EditText", "android.widget.Button",
+            "android.widget.NumberPicker", "android.widget.SeekBar", "android.widget.ListView",
         ):
             if self.resolves_type(reference, qualified):
                 return True
         return False
+
+    def is_seekbar_listener_type(self, reference):
+        return self.is_nested_type(reference, "android.widget.SeekBar", "OnSeekBarChangeListener")
+
+    def is_item_click_listener_type(self, reference):
+        return self.is_nested_type(reference, "android.widget.AdapterView", "OnItemClickListener")
+
+    def is_adapter_view_type(self, reference):
+        if not isinstance(reference, J.ReferenceType) or reference.dimensions:
+            return False
+        plain = copy(reference)
+        plain.arguments = None
+        return self.resolves_type(plain, "android.widget.AdapterView")
+
+    def is_array_adapter_type(self, reference):
+        if not isinstance(reference, J.ReferenceType) or reference.dimensions:
+            return False
+        plain = copy(reference)
+        plain.arguments = None
+        return self.resolves_type(plain, "android.widget.ArrayAdapter")
 
     def is_widget_or_string_set_type(self, reference):
         if not isinstance(reference, J.ReferenceType) or reference.dimensions:
@@ -416,7 +450,10 @@ class Translator:
             raise Unsupported("Anonymous listener this is not the Activity")
         ident = self.resource(lookup.arguments[0], "id")
         controls = widgets(self.page)
-        allowed = {"TextView": {"text", "button", "input"}, "EditText": {"input"}, "Button": {"button"}, "NumberPicker": {"picker"}}
+        allowed = {
+            "TextView": {"text", "button", "input"}, "EditText": {"input"}, "Button": {"button"},
+            "NumberPicker": {"picker"}, "SeekBar": {"slider"}, "ListView": {"list"},
+        }
         if ident not in controls or controls[ident]["type"] not in allowed.get(cast_type, set()):
             raise Unsupported("findViewById binding/cast does not match layout widget")
         return ident
@@ -470,6 +507,14 @@ class Translator:
             "layout_row", "layout_column", "layout_weight", "layout_margin",
             "layout_marginLeft", "layout_marginRight", "layout_marginTop", "layout_marginBottom",
         }
+        image_allowed = space_allowed | {
+            "src", "adjustViewBounds", "scaleType", "contentDescription", "background",
+            "padding", "paddingTop", "paddingBottom", "paddingLeft", "paddingRight",
+            "layout_alignParentLeft", "layout_alignParentRight", "layout_alignParentTop", "layout_alignParentBottom",
+            "layout_above", "layout_below", "layout_toLeftOf", "layout_toRightOf",
+            "layout_alignLeft", "layout_alignRight", "layout_alignTop", "layout_alignBottom",
+            "layout_centerHorizontal", "layout_centerVertical", "layout_centerInParent",
+        }
 
         def visit_children(parent_elem, parent_id):
             if parent_elem.tag == "GridLayout":
@@ -508,27 +553,47 @@ class Translator:
                         if k.removeprefix(ANDROID) not in space_allowed:
                             raise Unsupported("Unsupported Space attribute: " + k.removeprefix(ANDROID))
                     continue
+                if child.tag == "ImageView":
+                    if len(child):
+                        raise Unsupported("ImageView must not have children")
+                    for k in child.attrib:
+                        if k.removeprefix(ANDROID) not in image_allowed:
+                            raise Unsupported("Unsupported ImageView attribute: " + k.removeprefix(ANDROID))
+                    raw_img_id = child.get(ANDROID + "id", "").rsplit("/", 1)[-1]
+                    if raw_img_id:
+                        self.ignored_image_ids.add(raw_img_id)
+                    self.used_cosmetic_image = True
+                    continue
                 out.append(visit(child, f"{parent_id}_{i}"))
             return out
 
         def visit(e, position="root"):
             types = {
                 "LinearLayout": "column", "TableLayout": "column", "TableRow": "row",
-                "RelativeLayout": "column", "GridLayout": "column",
-                "TextView": "text", "EditText": "input", "Button": "button", "NumberPicker": "picker",
+                "RelativeLayout": "column", "GridLayout": "column", "ScrollView": "column",
+                "TextView": "text", "EditText": "input", "Button": "button",
+                "NumberPicker": "picker", "SeekBar": "slider", "ListView": "list",
             }
             if e.tag not in types:
                 raise Unsupported("Unsupported layout widget: " + e.tag)
             t = types[e.tag]
             if e.tag == "LinearLayout" and e.get(ANDROID + "orientation", "horizontal") == "horizontal":
                 t = "row"
-            ident = e.get(ANDROID + "id", "").rsplit("/", 1)[-1] or position
+            raw_id = e.get(ANDROID + "id", "")
+            if raw_id == "@android:id/list":
+                ident = "list"
+            else:
+                ident = raw_id.rsplit("/", 1)[-1] or position
             if not IDENTIFIER.fullmatch(ident) or ident in all_ids:
                 raise Unsupported("Invalid/duplicate resource ID")
             all_ids.add(ident)
             text = resolve_xml_string(e.get(ANDROID + "text", ""))
             if t == "picker":
                 result = {"type": "picker", "id": ident, "min": 0, "max": 0, "initial": 0}
+            elif t == "slider":
+                result = {"type": "slider", "id": ident, "min": 0, "max": 100, "initial": 0}
+            elif t == "list":
+                result = {"type": "list", "id": ident}
             else:
                 result = {"type": t, "id": ident, "text": text}
             allowed = {"id", "orientation", "layout_width", "layout_height", "text", "onClick"}
@@ -545,6 +610,8 @@ class Translator:
                 "layout_row", "layout_column", "rowCount", "columnCount",
                 "minEms", "singleLine", "focusable", "focusableInTouchMode",
                 "longClickable", "textIsSelectable", "width", "textAppearance",
+                "background", "fillViewport", "progressDrawable", "thumb",
+                "textFilterEnabled", "choiceMode",
             }
             for key in e.attrib:
                 short = key.removeprefix(ANDROID)
@@ -561,7 +628,7 @@ class Translator:
                     else:
                         raise Unsupported("Only supported inputType values (number, text, numberDecimal, none) are allowed")
                 elif short == "enabled":
-                    if t not in {"text", "input", "button", "picker"}:
+                    if t not in {"text", "input", "button", "picker", "slider"}:
                         raise Unsupported("enabled attribute is only supported on leaf widgets")
                     val_en = e.attrib[key].lower()
                     if val_en == "false":
@@ -580,8 +647,8 @@ class Translator:
                         raise Unsupported("Table cell spans require grid layout support")
                 elif short not in allowed | cosmetic:
                     raise Unsupported("Unsupported layout attribute: " + short)
-            if e.tag == "TableLayout" and any(child.tag != "TableRow" for child in e):
-                raise Unsupported("Only TableLayout rows without spanning are supported")
+            if e.tag == "TableLayout" and any(child.tag not in {"TableRow", "SeekBar"} for child in e):
+                raise Unsupported("Only TableLayout rows or full-row SeekBars without spanning are supported")
             if ANDROID + "onClick" in e.attrib:
                 if t != "button":
                     raise Unsupported("Only Button XML click events are supported")
@@ -596,7 +663,14 @@ class Translator:
                     raise Unsupported("Leaf widget has children")
             return result
 
-        self.page["ui"] = visit(ET.parse(path).getroot())
+        root_ui = visit(ET.parse(path).getroot())
+        if self.page_meta.get("title"):
+            title_node = {"type": "text", "id": "activity_title", "text": self.page_meta["title"]}
+            if root_ui["type"] == "column":
+                root_ui["children"].insert(0, title_node)
+            else:
+                root_ui = {"type": "column", "id": "hq_page_root", "text": "", "children": [title_node, root_ui]}
+        self.page["ui"] = root_ui
 
     def java_lang_name(self, simple):
         """Reject explicit type shadowing instead of assuming familiar simple names."""
@@ -767,10 +841,65 @@ class Translator:
             "locals": {**self.caller_local_types, **self.local_scalars},
             "stores": set(self.storage_stores),
             "arrays": self.ir.get("arrays", {}),
+            "arrays2d": self.ir.get("arrays2d", {}),
+            "shared_states": {s["name"]: s["type"] for s in self.ir.get("shared_state", [])},
             "functions": {fn["name"]: fn for fn in self.ir.get("functions", [])},
             "allow_activity": True,
+            "allow_shared": True,
         }
         return expression_type(ir_expr, self.states, widgets(self.page), env=env)
+
+    def _resolve_shared_model_receiver(self, qualifier):
+        """Resolve 'myData' (on owning Activity) or 'anDOF.myData' to (prefix, StatefulModelHelper)."""
+        if not qualifier:
+            return None
+        q = qualifier.removeprefix("this.")
+        if "." in q:
+            owner, fname = q.rsplit(".", 1)
+            return self.shared_models.get((owner, fname))
+        return self.shared_models.get((self.activity_name, q))
+
+    def _resolve_shared_model_call(self, node):
+        """Return (helper, method_name, arguments) if node calls a shared model singleton method."""
+        if (isinstance(node, J.MethodInvocation) and not node.selectors and not node.type_arguments
+                and not node.prefix_operators and not node.postfix_operators and node.qualifier):
+            found = self._resolve_shared_model_receiver(node.qualifier)
+            if found is not None:
+                _, helper = found
+                return helper, node.member, node.arguments
+        return None
+
+    def _resolve_get_resources_string(self, node):
+        """Match getResources().getString(R.string.*) or localRes.getString(R.string.*)."""
+        if isinstance(node, J.MethodInvocation):
+            if (node.qualifier in {None, "", "this"} and node.member == "getResources"
+                    and not node.arguments and len(node.selectors or []) == 1
+                    and isinstance(node.selectors[0], J.MethodInvocation)
+                    and node.selectors[0].member == "getString" and len(node.selectors[0].arguments) == 1
+                    and not node.selectors[0].selectors):
+                if self.in_listener and node.qualifier == "this":
+                    return None
+                name = self.resource(node.selectors[0].arguments[0], "string")
+                if name not in self.strings:
+                    raise Unsupported("Missing string resource: " + name)
+                return self.strings[name]
+            if (node.qualifier in self.local_resources and node.member == "getString"
+                    and len(node.arguments) == 1 and not node.selectors):
+                name = self.resource(node.arguments[0], "string")
+                if name not in self.strings:
+                    raise Unsupported("Missing string resource: " + name)
+                return self.strings[name]
+        if (isinstance(node, J.This) and self.activity_this(node.qualifier)
+                and len(node.selectors or []) == 2
+                and isinstance(node.selectors[0], J.MethodInvocation)
+                and node.selectors[0].member == "getResources" and not node.selectors[0].arguments
+                and isinstance(node.selectors[1], J.MethodInvocation)
+                and node.selectors[1].member == "getString" and len(node.selectors[1].arguments) == 1):
+            name = self.resource(node.selectors[1].arguments[0], "string")
+            if name not in self.strings:
+                raise Unsupported("Missing string resource: " + name)
+            return self.strings[name]
+        return None
 
     def _resolve_incoming_intent_call(self, node):
         """Return trailing call if node is getIntent().get*Extra(...) or localIntent.get*Extra(...)."""
@@ -828,16 +957,41 @@ class Translator:
                 raise Unsupported("Unsupported Intent.putExtra value type: " + vt)
             params.append({"key": key_e, "value_type": vt, "expr": val_e})
 
+    def _parse_uri_http(self, node):
+        """Parse Uri.parse(\"http(s)://...\") returning a verified literal http(s) URL string."""
+        if (isinstance(node, J.MethodInvocation) and not node.selectors and not node.type_arguments
+                and not node.prefix_operators and not node.postfix_operators
+                and node.member == "parse" and len(node.arguments) == 1
+                and node.qualifier in {"Uri", "android.net.Uri"}):
+            if node.qualifier == "Uri" and not self.resolves_type(J.ReferenceType(name="Uri"), "android.net.Uri"):
+                raise Unsupported("Shadowed Uri class is unsupported")
+            t, url = parse_scalar_literal(node.arguments[0])
+            if t == "string" and (url.startswith("http://") or url.startswith("https://")):
+                return url
+        raise Unsupported("Only Uri.parse(\"http(s)://...\") is supported for external ACTION_VIEW intents")
+
     def _parse_outgoing_intent(self, node):
-        """Parse new Intent(this, TargetActivity.class)[.putExtra(...)...] into {target, params}."""
+        """Parse explicit new Intent(this, Target.class) or bounded http(s) ACTION_VIEW Intent."""
         if (not isinstance(node, J.ClassCreator) or node.qualifier or node.body
                 or node.constructor_type_arguments or node.prefix_operators or node.postfix_operators
                 or not self.is_intent_type(node.type) or len(node.arguments) != 2):
             raise Unsupported("Only explicit new Intent(this, TargetActivity.class) is supported")
-        ctx_arg, cls_arg = node.arguments
-        if not self._is_context_arg(ctx_arg):
+        arg0, arg1 = node.arguments
+        # Check bounded external browser Intent("android.intent.action.VIEW", Uri.parse("http(s)://..."))
+        is_action_view = False
+        if isinstance(arg0, J.Literal) and arg0.value == '"android.intent.action.VIEW"':
+            is_action_view = True
+        elif (isinstance(arg0, J.MemberReference) and arg0.member == "ACTION_VIEW"
+              and arg0.qualifier in {"Intent", "android.content.Intent"} and not arg0.selectors):
+            is_action_view = True
+        if is_action_view:
+            if node.selectors:
+                raise Unsupported("External ACTION_VIEW Intent must not chain extras")
+            url = self._parse_uri_http(arg1)
+            return {"kind": "open_url", "url": url, "launched": False}
+        if not self._is_context_arg(arg0):
             raise Unsupported("Explicit Intent context must be Activity this or getApplicationContext()")
-        target = self._parse_class_target(cls_arg)
+        target = self._parse_class_target(arg1)
         params = []
         self._apply_intent_puts(params, list(node.selectors or []))
         return {"kind": "outgoing", "target": target, "params": params, "launched": False}
@@ -976,7 +1130,10 @@ class Translator:
         if getattr(n, "postfix_operators", None):
             raise Unsupported("Side effects in expressions are unsupported")
         if isinstance(n, J.Cast):
-            result = self.input_expression(n)
+            if isinstance(n.type, J.BasicType) and not n.type.dimensions and n.type.name in {"int", "long", "double"} and not getattr(n, "selectors", None):
+                result = {"kind": "cast", "target_type": n.type.name, "expr": self.expr(n.expression)}
+            else:
+                result = self.input_expression(n)
         elif isinstance(n, J.TernaryExpression):
             result = {
                 "kind": "ternary",
@@ -1047,7 +1204,12 @@ class Translator:
                 base = {"kind": "has_saved_state"}
                 result = base if n.operator == "!=" else {"kind": "unary", "operator": "!", "operand": base}
             else:
-                result = {"kind": "binary", "operator": n.operator, "left": self.expr(n.operandl), "right": self.expr(n.operandr)}
+                w1 = self.resolve_widget_id_arg(n.operandl) if n.operator in {"==", "!="} else None
+                w2 = self.resolve_widget_id_arg(n.operandr) if (w1 is not None and n.operator in {"==", "!="}) else None
+                if w1 is not None and w2 is not None:
+                    result = {"kind": "literal", "value": (w1 == w2) if n.operator == "==" else (w1 != w2)}
+                else:
+                    result = {"kind": "binary", "operator": n.operator, "left": self.expr(n.operandl), "right": self.expr(n.operandr)}
         elif (isinstance(n, J.MethodInvocation) and n.qualifier in {"String", "java.lang.String"}
               and n.member == "valueOf" and len(n.arguments) == 1 and not n.selectors and self.java_lang_name("String")):
             result = {"kind": "to_string", "expr": self.expr(n.arguments[0])}
@@ -1074,6 +1236,17 @@ class Translator:
                 result = arg_e if arg_t == "double" else {"kind": "cast", "target_type": "double", "expr": arg_e}
             else:
                 raise Unsupported("Unsupported Double.valueOf argument type: " + arg_t)
+        elif (isinstance(n, J.MethodInvocation) and n.qualifier in {"Double", "java.lang.Double"}
+              and n.member == "valueOf" and len(n.arguments) == 1 and len(n.selectors or []) == 1
+              and self.plain_call(n.selectors[0], "doubleValue", 0) and self.java_lang_name("Double")):
+            arg_e = self.expr(n.arguments[0])
+            arg_t = self._infer_expr_type(arg_e)
+            if arg_t == "string":
+                result = {"kind": "parse_double_general", "expr": arg_e}
+            elif arg_t in {"int", "long", "double"}:
+                result = arg_e if arg_t == "double" else {"kind": "cast", "target_type": "double", "expr": arg_e}
+            else:
+                raise Unsupported("Unsupported Double.valueOf().doubleValue() argument type: " + arg_t)
         elif (isinstance(n, J.MethodInvocation) and n.qualifier in {"BigDecimal", "java.math.BigDecimal"}
               and self.plain_call(n, "valueOf", 1)
               and (n.qualifier == "java.math.BigDecimal" or self.resolves_type(J.ReferenceType(name="BigDecimal"), "java.math.BigDecimal"))):
@@ -1125,8 +1298,33 @@ class Translator:
                 result = {"kind": "string_len", "expr": base_e}
             elif n.member == "equals" and len(n.arguments) == 1:
                 result = {"kind": "string_eq", "left": base_e, "right": self.expr(n.arguments[0])}
+            elif n.member == "doubleValue" and not n.arguments and self.local_scalars.get(n.qualifier) == "double":
+                result = base_e
             else:
-                raise Unsupported("Unsupported String local method: " + n.member)
+                raise Unsupported("Unsupported local method: " + n.member)
+        elif self._resolve_get_resources_string(n) is not None:
+            result = {"kind": "literal", "value": self._resolve_get_resources_string(n)}
+        elif self._resolve_shared_model_call(n) is not None:
+            helper, mname, margs = self._resolve_shared_model_call(n)
+            meta = helper.translate_method(mname, self.ir, mark_used=True)
+            if len(margs) != meta["param_count"]:
+                raise Unsupported("Shared model call argument count mismatch: " + mname)
+            result = {"kind": "call", "function": meta["ir_name"], "args": [self.expr(a) for a in margs]}
+        elif (isinstance(n, J.MethodInvocation) and not n.selectors and not n.type_arguments
+              and n.qualifier in self.local_decimal_formats):
+            df = self.local_decimal_formats[n.qualifier]
+            if n.member == "format" and len(n.arguments) == 1:
+                result = {
+                    "kind": "decimal_format",
+                    "expr": self.expr(n.arguments[0]),
+                    "min_fraction_digits": df["min_fraction_digits"],
+                    "max_fraction_digits": df["max_fraction_digits"],
+                    "grouping": df["grouping"],
+                }
+            elif n.member == "parse" and len(n.arguments) == 1:
+                result = {"kind": "decimal_parse", "expr": self.expr(n.arguments[0]), "grouping": df["grouping"]}
+            else:
+                raise Unsupported("Unsupported local DecimalFormat call: " + n.member)
         else:
             vcall, vsels, is_outer = self._direct_value_call(n)
             if vcall is not None:
@@ -1209,6 +1407,12 @@ class Translator:
                             elif (widgets(self.page)[ident]["type"] == "picker" and len(wcalls) == 1
                                   and self.plain_call(wcalls[0], "getValue", 0) and wcalls[0].qualifier in {None, ""}):
                                 result = {"kind": "picker_value", "id": ident}
+                            elif (widgets(self.page)[ident]["type"] == "slider" and len(wcalls) == 1
+                                  and self.plain_call(wcalls[0], "getMax", 0) and wcalls[0].qualifier in {None, ""}):
+                                result = {"kind": "slider_max", "id": ident}
+                            elif (widgets(self.page)[ident]["type"] == "slider" and len(wcalls) == 1
+                                  and self.plain_call(wcalls[0], "getProgress", 0) and wcalls[0].qualifier in {None, ""}):
+                                result = {"kind": "slider_value", "id": ident}
                             else:
                                 result = self.input_expression(n)
                         else:
@@ -1218,6 +1422,13 @@ class Translator:
         return result
 
     def bind_widget(self, value, declared):
+        if self.is_list_activity and declared == "ListView":
+            lv_call = self.direct_activity_call(value)
+            if lv_call is not None and self.plain_call(lv_call, "getListView", 0):
+                controls = widgets(self.page)
+                if "list" not in controls or controls["list"]["type"] != "list":
+                    raise Unsupported("ListActivity.getListView() requires @android:id/list ListView in layout")
+                return "list"
         cast = declared
         if isinstance(value, J.Cast):
             if (getattr(value, "selectors", None) or getattr(value, "prefix_operators", None)
@@ -1226,7 +1437,10 @@ class Translator:
             cast = self.widget_type(value.type)
             value = value.expression
         ident = self.lookup_widget(value, cast)
-        allowed = {"TextView": {"text", "button", "input"}, "EditText": {"input"}, "Button": {"button"}, "NumberPicker": {"picker"}}
+        allowed = {
+            "TextView": {"text", "button", "input"}, "EditText": {"input"}, "Button": {"button"},
+            "NumberPicker": {"picker"}, "SeekBar": {"slider"}, "ListView": {"list"},
+        }
         if widgets(self.page)[ident]["type"] not in allowed[declared]:
             raise Unsupported("findViewById declaration does not match layout widget")
         return ident
@@ -1551,6 +1765,131 @@ class Translator:
             raise Unsupported("SharedPreferences.Editor local initializer must not already commit/apply")
         return {"store": store, "edits": edits}
 
+    def register_seekbar_listener(self, ident, creator):
+        control = widgets(self.page)[ident]
+        if control["type"] != "slider" or "on_change" in control:
+            raise Unsupported("SeekBar listener requires an unbound SeekBar")
+        if (isinstance(creator, J.This) and self.activity_this(creator.qualifier)
+                and not creator.selectors and not creator.prefix_operators and not creator.postfix_operators):
+            if not self.implements_seekbar_listener:
+                raise Unsupported("SeekBar.setOnSeekBarChangeListener(this) requires implements SeekBar.OnSeekBarChangeListener")
+            if "onProgressChanged" not in self.methods:
+                raise Unsupported("Missing onProgressChanged method for SeekBar listener")
+            name = self._fresh_handler_name("hq_seek_")
+            control["on_change"] = name
+            self.dynamic_handlers[name] = ("seekbar", self.methods["onProgressChanged"], ident)
+            return
+        raise Unsupported("Only Activity SeekBar.OnSeekBarChangeListener (this) is supported")
+
+    def register_item_click_listener(self, ident, creator):
+        control = widgets(self.page)[ident]
+        if control["type"] != "list" or "on_item_click" in control:
+            raise Unsupported("OnItemClickListener requires an unbound ListView")
+        if (not isinstance(creator, J.ClassCreator) or creator.qualifier or creator.arguments
+                or creator.selectors or creator.prefix_operators or creator.postfix_operators
+                or creator.constructor_type_arguments or not self.is_item_click_listener_type(creator.type)
+                or not creator.body or len(creator.body) != 1
+                or not isinstance(creator.body[0], J.MethodDeclaration)):
+            raise Unsupported("Only direct anonymous AdapterView.OnItemClickListener with one method is supported")
+        method = creator.body[0]
+        if (method.name != "onItemClick" or method.return_type is not None or method.modifiers != {"public"}
+                or method.type_parameters or method.throws or method.body is None
+                or len(method.parameters) != 4 or any(p.varargs or p.annotations for p in method.parameters)):
+            raise Unsupported("Invalid onItemClick listener signature")
+        p_adapter, p_view, p_pos, p_id = method.parameters
+        if (not self.is_adapter_view_type(p_adapter.type)
+                or not self.resolves_type(p_view.type, "android.view.View")
+                or not (isinstance(p_pos.type, J.BasicType) and p_pos.type.name == "int" and not p_pos.type.dimensions)
+                or not (isinstance(p_id.type, J.BasicType) and p_id.type.name == "long" and not p_id.type.dimensions)):
+            raise Unsupported("Invalid onItemClick parameter types")
+        self.reject_variable_use(method.body, p_adapter.name)
+        self.reject_variable_use(method.body, p_view.name)
+        self.reject_variable_use(method.body, p_id.name)
+        if p_pos.name in self.states or p_pos.name in self.field_types or p_pos.name in self.bindings:
+            raise Unsupported("onItemClick position parameter shadows Activity field")
+        name = self._fresh_handler_name("hq_item_")
+        control["on_item_click"] = name
+        self.dynamic_handlers[name] = ("list_item_click", method, p_pos.name)
+
+    def _parse_visibility_arg(self, node):
+        if isinstance(node, J.MemberReference) and not node.selectors and not node.prefix_operators and not node.postfix_operators:
+            if node.qualifier in {"View", "android.view.View"} and node.member in {"VISIBLE", "INVISIBLE", "GONE"}:
+                return {"VISIBLE": "visible", "INVISIBLE": "invisible", "GONE": "gone"}[node.member]
+        val = self.const_int(node)
+        if val == 0:
+            return "visible"
+        if val == 4:
+            return "invisible"
+        if val == 8:
+            return "gone"
+        raise Unsupported("Unsupported View visibility constant: " + str(val))
+
+    def _parse_toast_show(self, node):
+        """Recognize Toast.makeText(ctx, expr, durationInt).show()."""
+        if (isinstance(node, J.MethodInvocation) and node.qualifier in {"Toast", "android.widget.Toast"}
+                and node.member == "makeText" and len(node.arguments) == 3
+                and len(node.selectors or []) == 1 and self.plain_call(node.selectors[0], "show", 0)
+                and not node.type_arguments):
+            if node.qualifier == "Toast" and not self.resolves_type(J.ReferenceType(name="Toast"), "android.widget.Toast"):
+                raise Unsupported("Shadowed Toast class is unsupported")
+            if not self._is_context_arg(node.arguments[0]):
+                raise Unsupported("Toast.makeText context must be this or getApplicationContext()")
+            self.const_int(node.arguments[2])  # validate duration constant
+            self.used_toast = True
+            return self.expr(node.arguments[1])
+        return None
+
+    def _is_unused_double_value_of(self, node):
+        if (isinstance(node, J.MethodInvocation) and node.qualifier in {"Double", "java.lang.Double"}
+                and self.plain_call(node, "valueOf", 1) and self.java_lang_name("Double")
+                and isinstance(node.arguments[0], J.Literal)):
+            return True
+        return False
+
+    def _parse_set_list_adapter(self, call):
+        """Recognize setListAdapter(new ArrayAdapter(this, android.R.layout.simple_list_item_1, sharedModel.getNames()))."""
+        if not self.is_list_activity or not self.plain_call(call, "setListAdapter", 1):
+            return None
+        arg = call.arguments[0]
+        if (not isinstance(arg, J.ClassCreator) or arg.qualifier or arg.body or arg.selectors
+                or arg.constructor_type_arguments or not self.is_array_adapter_type(arg.type)
+                or len(arg.arguments) != 3):
+            raise Unsupported("setListAdapter requires new ArrayAdapter(this, layoutRes, stringArray)")
+        ctx_arg, layout_arg, data_arg = arg.arguments
+        if not self._is_context_arg(ctx_arg):
+            raise Unsupported("ArrayAdapter context must be this or getApplicationContext()")
+        # Validate layout resource is a constant int (e.g. android.R.layout.simple_list_item_1 or numeric literal)
+        if not (isinstance(layout_arg, J.Literal) or (isinstance(layout_arg, J.MemberReference) and (layout_arg.qualifier or "").endswith("R.layout"))):
+            raise Unsupported("ArrayAdapter layout resource must be a constant layout ID")
+        mc = self._resolve_shared_model_call(data_arg)
+        if mc is None:
+            raise Unsupported("ArrayAdapter items must come from a validated shared model String[] getter")
+        helper, mname, margs = mc
+        if margs:
+            raise Unsupported("ArrayAdapter model getter must take zero arguments")
+        arr_name = helper.get_array_getter(mname, self.ir)
+        if arr_name is None:
+            raise Unsupported("Shared model method is not a constant String[] getter: " + mname)
+        controls = widgets(self.page)
+        if "list" not in controls or controls["list"]["type"] != "list":
+            raise Unsupported("setListAdapter requires @android:id/list ListView in layout")
+        return arr_name
+
+    def _fuse_nav_finish(self, ops):
+        out = []
+        i = 0
+        while i < len(ops):
+            cur = ops[i]
+            if cur["op"] == "navigate" and i + 1 < len(ops) and ops[i + 1]["op"] == "finish":
+                fused = dict(cur)
+                fused["finish_current"] = True
+                out.append(fused)
+                i += 2
+                continue
+            out.append(cur)
+            i += 1
+        return out
+
     def _scalar_local_type(self, ref):
         if isinstance(ref, J.BasicType) and not ref.dimensions:
             if ref.name == "int":
@@ -1561,11 +1900,14 @@ class Translator:
             name = self.type_name(ref)
             if name in {"String", "java.lang.String"} and self.java_lang_name("String"):
                 return "string"
+            if name in {"Double", "java.lang.Double"} and self.java_lang_name("Double"):
+                return "double"
         return None
 
     def _check_name_free(self, name):
         if (name in self.states or name in self.field_types or name in self.pref_fields
-                or name in self.decimal_formats or name in self.local_focus_listeners
+                or name in self.decimal_formats or name in self.local_decimal_formats
+                or name in self.local_focus_listeners
                 or name in self.local_bindings or name in self.local_prefs or name in self.local_editors
                 or name in self.local_intents or name in self.widget_params or name in self.editable_params
                 or name in self.local_resources or name in self.local_arrays or name in self.local_scalars
@@ -1580,6 +1922,7 @@ class Translator:
         saved_resources = set(self.local_resources)
         saved_arrays = dict(self.local_arrays)
         saved_scalars = dict(self.local_scalars)
+        saved_local_dfs = dict(self.local_decimal_formats)
         saved_widget_params = dict(self.widget_params)
         saved_focus_listeners = dict(self.local_focus_listeners)
         owned_editors = []
@@ -1656,6 +1999,26 @@ class Translator:
                                 raise Unsupported("Missing array resource: " + arr_name)
                             self.local_arrays[d.name] = list(self.arrays[arr_name])
                         continue
+                    if self.is_decimal_format_type(statement.type):
+                        for d in statement.declarators:
+                            self._check_name_free(d.name)
+                            if d.dimensions or d.initializer is None:
+                                raise Unsupported("DecimalFormat local requires initializer")
+                            if self.is_decimal_format_get_instance(d.initializer):
+                                self.local_decimal_formats[d.name] = {"min_fraction_digits": 0, "max_fraction_digits": 3, "grouping": True}
+                            elif (isinstance(d.initializer, J.ClassCreator) and not d.initializer.body
+                                  and not d.initializer.qualifier and not d.initializer.selectors
+                                  and self.is_decimal_format_type(d.initializer.type)
+                                  and len(d.initializer.arguments) == 1):
+                                pt, pv = parse_scalar_literal(d.initializer.arguments[0])
+                                if pt != "string":
+                                    raise Unsupported("DecimalFormat constructor requires string literal pattern")
+                                min_f, max_f, grp = parse_decimal_format_pattern(pv, Unsupported)
+                                self.local_decimal_formats[d.name] = {"min_fraction_digits": min_f, "max_fraction_digits": max_f, "grouping": grp}
+                            else:
+                                raise Unsupported("Unsupported DecimalFormat local initializer")
+                            self.used_locale_decimal_format = True
+                        continue
                     scalar_t = self._scalar_local_type(statement.type)
                     if scalar_t is not None:
                         for d in statement.declarators:
@@ -1722,12 +2085,17 @@ class Translator:
                         raise Unsupported("Unlaunched outgoing Intent across branches is unsupported")
                     def body(s):
                         return s.statements if isinstance(s, J.BlockStatement) else [s]
-                    operations.append({
-                        "op": "if",
-                        "condition": self.expr(statement.condition),
-                        "then": self.statements(body(statement.then_statement), startup=startup, top_level=False),
-                        "else": self.statements(body(statement.else_statement), startup=startup, top_level=False) if statement.else_statement else [],
-                    })
+                    cond_e = self.expr(statement.condition)
+                    if cond_e.get("kind") == "literal" and type(cond_e.get("value")) is bool:
+                        taken = body(statement.then_statement) if cond_e["value"] else (body(statement.else_statement) if statement.else_statement else [])
+                        operations.extend(self.statements(taken, startup=startup, top_level=False))
+                    else:
+                        operations.append({
+                            "op": "if",
+                            "condition": cond_e,
+                            "then": self.statements(body(statement.then_statement), startup=startup, top_level=False),
+                            "else": self.statements(body(statement.else_statement), startup=startup, top_level=False) if statement.else_statement else [],
+                        })
                     continue
                 if isinstance(statement, J.ReturnStatement) and statement.expression is None:
                     if startup:
@@ -1737,6 +2105,20 @@ class Translator:
                 if not isinstance(statement, J.StatementExpression):
                     raise Unsupported("Unsupported Java statement: " + type(statement).__name__)
                 n = statement.expression
+                if self._is_unused_double_value_of(n):
+                    continue
+                toast_e = self._parse_toast_show(n)
+                if toast_e is not None:
+                    operations.append({"op": "toast", "expr": toast_e})
+                    continue
+                sm_call = self._resolve_shared_model_call(n)
+                if sm_call is not None:
+                    helper, mname, margs = sm_call
+                    meta = helper.translate_method(mname, self.ir, mark_used=True)
+                    if len(margs) != meta["param_count"]:
+                        raise Unsupported("Shared model call argument count mismatch: " + mname)
+                    operations.append({"op": "call_void", "function": meta["ir_name"], "args": [self.expr(a) for a in margs]})
+                    continue
                 if (not startup and isinstance(n, J.MethodInvocation) and n.member in self.synthetic_accessors
                         and n.qualifier in {self.activity_name, self.activity_qualified}
                         and self.plain_call(n, n.member, 2)):
@@ -1768,13 +2150,26 @@ class Translator:
                     if (isinstance(arg, J.MemberReference) and arg.qualifier in {None, ""}
                             and not arg.selectors and arg.member in self.local_intents):
                         it = self.local_intents[arg.member]
+                        if it.get("kind") == "open_url" and arg.member in owned_intents:
+                            it["launched"] = True
+                            self.used_external_view_intent = True
+                            operations.append({"op": "open_url", "url": it["url"]})
+                            continue
                         if it.get("kind") != "outgoing" or arg.member not in owned_intents:
                             raise Unsupported("startActivity requires a local explicit outgoing Intent")
                         it["launched"] = True
                         operations.append({"op": "navigate", "target": it["target"], "params": list(it["params"])})
                     else:
                         it = self._parse_outgoing_intent(arg)
-                        operations.append({"op": "navigate", "target": it["target"], "params": list(it["params"])})
+                        if it.get("kind") == "open_url":
+                            self.used_external_view_intent = True
+                            operations.append({"op": "open_url", "url": it["url"]})
+                        else:
+                            operations.append({"op": "navigate", "target": it["target"], "params": list(it["params"])})
+                    continue
+                if startup and top_level and call is not None and self.is_list_activity and self.plain_call(call, "setListAdapter", 1):
+                    arr_name = self._parse_set_list_adapter(call)
+                    operations.append({"op": "set_list_items", "target": "list", "array": arr_name})
                     continue
                 if call is not None and call.member in self.methods and (not startup or self.layout_seen):
                     operations.extend(self.expand_helper(call))
@@ -1828,6 +2223,23 @@ class Translator:
                                 raise Unsupported("Unsupported assignment operator")
                             expression = {"kind": "binary", "operator": n.type[0], "left": {"kind": "local", "name": lname}, "right": expression}
                         operations.append({"op": "local_assign", "name": lname, "expr": expression})
+                        continue
+                    # Shared static stateful model singleton instantiation: myData = new Data(this);
+                    if (n.type == "=" and isinstance(n.expressionl, J.MemberReference) and not n.expressionl.selectors
+                            and n.expressionl.qualifier in {None, "", self.activity_name}
+                            and (self.activity_name, n.expressionl.member) in self.shared_models):
+                        _, helper = self.shared_models[(self.activity_name, n.expressionl.member)]
+                        rhs = n.value
+                        if (not isinstance(rhs, J.ClassCreator) or rhs.qualifier or rhs.body or rhs.selectors
+                                or rhs.constructor_type_arguments or not isinstance(rhs.type, J.ReferenceType)
+                                or self.type_name(rhs.type) != helper.name):
+                            raise Unsupported("Shared model singleton must be assigned via new " + helper.name + "(...)")
+                        if helper.ctor_takes_context:
+                            if len(rhs.arguments) != 1 or not self._is_context_arg(rhs.arguments[0]):
+                                raise Unsupported("Shared model constructor requires Activity this or getApplicationContext()")
+                        elif rhs.arguments:
+                            raise Unsupported("Shared model constructor takes no arguments")
+                        operations.extend(helper.reset_ops())
                         continue
                     target = self.field(n.expressionl)
                     if startup and top_level and target in self.pref_fields and n.type == "=":
@@ -1935,6 +2347,47 @@ class Translator:
                         and calls[0].qualifier in (None, "") and widgets(self.page)[ident]["type"] == "picker"):
                     operations.append({"op": "set_picker", "target": ident, "expr": self.expr(calls[0].arguments[0])})
                     continue
+                if (len(calls) == 1 and self.plain_call(calls[0], "setOnSeekBarChangeListener", 1)
+                        and calls[0].qualifier in (None, "")):
+                    if not startup or not top_level:
+                        raise Unsupported("SeekBar listener registration must be top-level in onCreate")
+                    self.register_seekbar_listener(ident, calls[0].arguments[0])
+                    continue
+                if (len(calls) == 1 and self.plain_call(calls[0], "setOnItemClickListener", 1)
+                        and calls[0].qualifier in (None, "")):
+                    if not startup or not top_level:
+                        raise Unsupported("ListView listener registration must be top-level in onCreate")
+                    self.register_item_click_listener(ident, calls[0].arguments[0])
+                    continue
+                if (len(calls) == 1 and self.plain_call(calls[0], "setMax", 1)
+                        and calls[0].qualifier in (None, "") and widgets(self.page)[ident]["type"] == "slider"):
+                    operations.append({"op": "set_slider_max", "target": ident, "expr": self.expr(calls[0].arguments[0])})
+                    continue
+                if (len(calls) == 1 and self.plain_call(calls[0], "setProgress", 1)
+                        and calls[0].qualifier in (None, "") and widgets(self.page)[ident]["type"] == "slider"):
+                    operations.append({
+                        "op": "set_slider_value",
+                        "target": ident,
+                        "expr": self.expr(calls[0].arguments[0]),
+                        "fire_change": not startup and not self.in_seekbar_listener,
+                    })
+                    continue
+                if (len(calls) == 1 and self.plain_call(calls[0], "setVisibility", 1)
+                        and calls[0].qualifier in (None, "")):
+                    vis = self._parse_visibility_arg(calls[0].arguments[0])
+                    operations.append({"op": "set_visibility", "target": ident, "value": vis})
+                    continue
+                if (len(calls) == 1 and self.plain_call(calls[0], "setSelection", 1)
+                        and calls[0].qualifier in (None, "") and widgets(self.page)[ident]["type"] == "list"):
+                    operations.append({"op": "set_list_selection", "target": ident, "expr": self.expr(calls[0].arguments[0])})
+                    continue
+                if (len(calls) == 1 and self.plain_call(calls[0], "setTextFilterEnabled", 1)
+                        and calls[0].qualifier in (None, "") and widgets(self.page)[ident]["type"] == "list"):
+                    bt, _ = parse_scalar_literal(calls[0].arguments[0])
+                    if bt != "bool":
+                        raise Unsupported("setTextFilterEnabled requires boolean literal")
+                    self.used_list_text_filter = True
+                    continue
                 if (len(calls) == 1 and self.plain_call(calls[0], "setEnabled", 1)
                         and calls[0].qualifier in (None, "")):
                     operations.append({"op": "set_enabled", "target": ident, "expr": self.expr(calls[0].arguments[0])})
@@ -1954,7 +2407,7 @@ class Translator:
             for iname in owned_intents:
                 if not self.local_intents[iname].get("launched"):
                     raise Unsupported("Outgoing Intent was never launched with startActivity: " + iname)
-            return operations
+            return self._fuse_nav_finish(operations)
         finally:
             self.local_prefs = saved_prefs
             self.local_editors = saved_editors
@@ -1962,6 +2415,7 @@ class Translator:
             self.local_resources = saved_resources
             self.local_arrays = saved_arrays
             self.local_scalars = saved_scalars
+            self.local_decimal_formats = saved_local_dfs
             self.widget_params = saved_widget_params
             self.local_focus_listeners = saved_focus_listeners
 
@@ -1984,6 +2438,11 @@ class Translator:
                         for item in node.body:
                             if isinstance(item, J.MethodDeclaration) and item.body:
                                 scan_stmts(item.body)
+            if self.implements_seekbar_listener and method.name == "onProgressChanged" and method.body:
+                for stmt in method.body:
+                    for _, node in stmt:
+                        if isinstance(node, J.MethodInvocation) and node.qualifier in {None, "", "this"} and not node.arguments:
+                            self.listener_called_helpers.add(node.member)
         for inner_cls in self.inner_focus_classes.values():
             for item in inner_cls.methods:
                 scan_stmts(item.body)
@@ -2101,6 +2560,207 @@ class Translator:
         if not any(d.get("code") == code for d in self.ir["diagnostics"]):
             self.ir["diagnostics"].append({"severity": "warning", "code": code, "message": message})
 
+    def _parse_menu_xml(self, menu_name):
+        path = self.resources / "res/menu" / (menu_name + ".xml")
+        if not path.exists():
+            raise Unsupported("Missing menu XML resource: " + menu_name)
+        root = ET.parse(path).getroot()
+        if root.tag != "menu":
+            raise Unsupported("Invalid menu XML root: " + root.tag)
+        items = []
+        seen = set()
+        for child in root:
+            if child.tag != "item" or len(child):
+                raise Unsupported("Only flat <item> entries are supported in options menu")
+            allowed_attrs = {"id", "title", "icon", "showAsAction", "orderInCategory"}
+            for k in child.attrib:
+                if k.removeprefix(ANDROID) not in allowed_attrs:
+                    raise Unsupported("Unsupported menu item attribute: " + k.removeprefix(ANDROID))
+            raw_id = child.get(ANDROID + "id", "").rsplit("/", 1)[-1]
+            if not raw_id or not IDENTIFIER.fullmatch(raw_id) or raw_id in seen:
+                raise Unsupported("Invalid or duplicate menu item id: " + raw_id)
+            seen.add(raw_id)
+            raw_title = child.get(ANDROID + "title", "")
+            if raw_title.startswith("@string/"):
+                key = raw_title.split("/", 1)[1]
+                if key not in self.strings:
+                    raise Unsupported("Missing menu item string resource: " + key)
+                title = self.strings[key]
+            elif raw_title.startswith("@"):
+                raise Unsupported("Unsupported menu title resource: " + raw_title)
+            else:
+                title = raw_title
+            items.append((raw_id, title))
+        if not items:
+            raise Unsupported("Inflated options menu must contain at least one item")
+        return items
+
+    def _translate_options_menu(self, create_m, select_m):
+        if (create_m.modifiers != {"public"} or not isinstance(create_m.return_type, J.BasicType)
+                or create_m.return_type.name != "boolean" or len(create_m.parameters) != 1
+                or create_m.parameters[0].varargs or not self.resolves_type(create_m.parameters[0].type, "android.view.Menu")
+                or create_m.throws or create_m.type_parameters or not create_m.body or len(create_m.body) != 2):
+            raise Unsupported("Unsupported onCreateOptionsMenu signature or body")
+        menu_param = create_m.parameters[0].name
+        s0, s1 = create_m.body
+        if not (isinstance(s0, J.StatementExpression) and isinstance(s1, J.ReturnStatement)
+                and isinstance(s1.expression, J.Literal) and s1.expression.value == "true"):
+            raise Unsupported("onCreateOptionsMenu must inflate a menu resource and return true")
+        inf = s0.expression
+        inflate_call = None
+        if (isinstance(inf, J.MethodInvocation) and inf.qualifier in {None, "", "this"}
+                and inf.member == "getMenuInflater" and not inf.arguments
+                and len(inf.selectors or []) == 1 and isinstance(inf.selectors[0], J.MethodInvocation)):
+            inflate_call = inf.selectors[0]
+        if (inflate_call is None or inflate_call.member != "inflate" or len(inflate_call.arguments) != 2
+                or inflate_call.selectors or inflate_call.type_arguments):
+            raise Unsupported("onCreateOptionsMenu must call getMenuInflater().inflate(R.menu.*, menu)")
+        menu_name = self.resource(inflate_call.arguments[0], "menu")
+        arg1 = inflate_call.arguments[1]
+        if not (isinstance(arg1, J.MemberReference) and not arg1.qualifier and not arg1.selectors and arg1.member == menu_param):
+            raise Unsupported("MenuInflater.inflate must receive the menu parameter")
+        menu_items = self._parse_menu_xml(menu_name)
+        if select_m is None:
+            raise Unsupported("Inflated options menu requires onOptionsItemSelected(MenuItem)")
+        if (select_m.modifiers != {"public"} or not isinstance(select_m.return_type, J.BasicType)
+                or select_m.return_type.name != "boolean" or len(select_m.parameters) != 1
+                or select_m.parameters[0].varargs or not self.resolves_type(select_m.parameters[0].type, "android.view.MenuItem")
+                or select_m.throws or select_m.type_parameters or not select_m.body):
+            raise Unsupported("Unsupported onOptionsItemSelected signature")
+        item_param = select_m.parameters[0].name
+        body = list(select_m.body)
+        sw = None
+        if len(body) == 1 and isinstance(body[0], J.SwitchStatement):
+            sw = body[0]
+            cond = sw.expression
+            if not (isinstance(cond, J.MethodInvocation) and cond.qualifier == item_param
+                    and self.plain_call(cond, "getItemId", 0)):
+                raise Unsupported("onOptionsItemSelected switch must dispatch on menuItem.getItemId()")
+        elif (len(body) == 2 and isinstance(body[0], J.LocalVariableDeclaration) and isinstance(body[1], J.SwitchStatement)):
+            decl = body[0]
+            if (len(decl.declarators) != 1 or not (isinstance(decl.type, J.BasicType) and decl.type.name == "int")
+                    or not isinstance(decl.declarators[0].initializer, J.MethodInvocation)):
+                raise Unsupported("Unsupported local in onOptionsItemSelected")
+            init = decl.declarators[0].initializer
+            if init.qualifier != item_param or not self.plain_call(init, "getItemId", 0):
+                raise Unsupported("onOptionsItemSelected local must be menuItem.getItemId()")
+            sw = body[1]
+            if not (isinstance(sw.expression, J.MemberReference) and not sw.expression.qualifier
+                    and not sw.expression.selectors and sw.expression.member == decl.declarators[0].name):
+                raise Unsupported("onOptionsItemSelected switch must dispatch on itemId local")
+        else:
+            raise Unsupported("onOptionsItemSelected must consist of a switch on menuItem.getItemId()")
+
+        item_map = dict(menu_items)
+        handled_ids = set()
+        menu_handlers = {}
+        for case in sw.cases:
+            if not case.case:
+                # default branch: must return super.onOptionsItemSelected(item_param);
+                if (len(case.statements) != 1 or not isinstance(case.statements[0], J.ReturnStatement)
+                        or not isinstance(case.statements[0].expression, J.SuperMethodInvocation)):
+                    raise Unsupported("onOptionsItemSelected default case must return super.onOptionsItemSelected(item)")
+                sup = case.statements[0].expression
+                if (sup.member != "onOptionsItemSelected" or len(sup.arguments) != 1
+                        or not (isinstance(sup.arguments[0], J.MemberReference) and not sup.arguments[0].qualifier
+                                and sup.arguments[0].member == item_param)):
+                    raise Unsupported("onOptionsItemSelected default case must delegate unchanged MenuItem to super")
+                continue
+            if len(case.case) != 1:
+                raise Unsupported("Fall-through multi-label menu switch cases are unsupported")
+            mid = self.resource(case.case[0], "id")
+            if mid not in item_map or mid in handled_ids:
+                raise Unsupported("Unknown or duplicate menu case id: " + mid)
+            handled_ids.add(mid)
+            cstmts = list(case.statements or [])
+            if (not cstmts or not isinstance(cstmts[-1], J.ReturnStatement)
+                    or not isinstance(cstmts[-1].expression, J.Literal) or cstmts[-1].expression.value != "true"):
+                raise Unsupported("Each onOptionsItemSelected case must end with return true")
+            self.reject_variable_use(cstmts[:-1], item_param)
+            menu_handlers[mid] = self.statements(cstmts[:-1], startup=False)
+
+        if handled_ids != set(item_map):
+            raise Unsupported("Every inflated menu item must be handled in onOptionsItemSelected")
+
+        existing_ids = set(widgets(self.page))
+        menu_row_id = "options_menu"
+        if menu_row_id in existing_ids:
+            raise Unsupported("Layout ID collides with options_menu")
+        buttons = []
+        for mid, title in menu_items:
+            if mid in existing_ids:
+                raise Unsupported("Menu item ID collides with layout widget ID: " + mid)
+            hname = "menu_" + mid
+            buttons.append({"type": "button", "id": mid, "text": title, "on_click": hname})
+            self.page["handlers"].append({"name": hname, "operations": menu_handlers[mid]})
+            self.menu_items.append(hname)
+        menu_row = {"type": "row", "id": menu_row_id, "text": "", "children": buttons}
+        root_ui = self.page["ui"]
+        if root_ui["type"] == "column":
+            root_ui["children"].insert(0, menu_row)
+        else:
+            self.page["ui"] = {"type": "column", "id": "hq_menu_root", "text": "", "children": [menu_row, root_ui]}
+
+    def _is_super_on_key_down(self, stmt, key_param, event_param):
+        if isinstance(stmt, J.BlockStatement):
+            if len(stmt.statements) != 1:
+                return False
+            stmt = stmt.statements[0]
+        if not isinstance(stmt, J.ReturnStatement) or not isinstance(stmt.expression, J.SuperMethodInvocation):
+            return False
+        sup = stmt.expression
+        if sup.member != "onKeyDown" or len(sup.arguments) != 2:
+            return False
+        a0, a1 = sup.arguments
+        return (isinstance(a0, J.MemberReference) and not a0.qualifier and not a0.selectors and a0.member == key_param
+                and isinstance(a1, J.MemberReference) and not a1.qualifier and not a1.selectors and a1.member == event_param)
+
+    def _is_keycode_back_cmp(self, expr, key_param, op):
+        if not isinstance(expr, J.BinaryOperation) or expr.operator != op:
+            return False
+        def is_k(n):
+            return isinstance(n, J.MemberReference) and not n.qualifier and not n.selectors and n.member == key_param
+        def is_back(n):
+            if isinstance(n, J.Literal):
+                try:
+                    t, v = parse_scalar_literal(n)
+                    return t == "int" and v == 4
+                except Unsupported:
+                    return False
+            return (isinstance(n, J.MemberReference) and n.member == "KEYCODE_BACK"
+                    and n.qualifier in {"KeyEvent", "android.view.KeyEvent"} and not n.selectors)
+        return (is_k(expr.operandl) and is_back(expr.operandr)) or (is_k(expr.operandr) and is_back(expr.operandl))
+
+    def _translate_on_key_down(self, method):
+        if (method.modifiers != {"public"} or not isinstance(method.return_type, J.BasicType)
+                or method.return_type.name != "boolean" or len(method.parameters) != 2
+                or any(p.varargs or p.annotations for p in method.parameters)
+                or not (isinstance(method.parameters[0].type, J.BasicType) and method.parameters[0].type.name == "int")
+                or not self.resolves_type(method.parameters[1].type, "android.view.KeyEvent")
+                or method.throws or method.type_parameters or not method.body):
+            raise Unsupported("Unsupported onKeyDown signature")
+        kparam, eparam = method.parameters[0].name, method.parameters[1].name
+        body = list(method.body)
+        back_stmts = None
+        if (len(body) >= 2 and isinstance(body[0], J.IfStatement) and body[0].else_statement is None
+                and self._is_keycode_back_cmp(body[0].condition, kparam, "!=")
+                and self._is_super_on_key_down(body[0].then_statement, kparam, eparam)
+                and isinstance(body[-1], J.ReturnStatement) and isinstance(body[-1].expression, J.Literal)
+                and body[-1].expression.value == "true"):
+            back_stmts = body[1:-1]
+        elif (len(body) == 2 and isinstance(body[0], J.IfStatement) and body[0].else_statement is None
+              and self._is_keycode_back_cmp(body[0].condition, kparam, "==")
+              and self._is_super_on_key_down(body[1], kparam, eparam)):
+            tstmts = body[0].then_statement.statements if isinstance(body[0].then_statement, J.BlockStatement) else [body[0].then_statement]
+            if (tstmts and isinstance(tstmts[-1], J.ReturnStatement) and isinstance(tstmts[-1].expression, J.Literal)
+                    and tstmts[-1].expression.value == "true"):
+                back_stmts = tstmts[:-1]
+        if back_stmts is None:
+            raise Unsupported("onKeyDown only supports bounded KEYCODE_BACK (4) override delegating other keys to super")
+        self.reject_variable_use(back_stmts, kparam)
+        self.reject_variable_use(back_stmts, eparam)
+        self.page["on_back"] = self.statements(back_stmts, startup=False)
+
     def translate(self, java):
         tree = javalang.parse.parse(java)
         self.imports = tree.imports
@@ -2110,12 +2770,20 @@ class Translator:
         self.activity_name = cls.name
         pkg_name = tree.package.name if tree.package else self.ir["source"]["package_name"]
         self.activity_qualified = pkg_name + "." + cls.name
-        if not cls.extends or not self.resolves_type(cls.extends, "android.app.Activity"):
-            raise Unsupported("Only direct android.app.Activity is supported")
+        if not cls.extends:
+            raise Unsupported("Only direct android.app.Activity or android.app.ListActivity is supported")
+        if self.resolves_type(cls.extends, "android.app.ListActivity"):
+            self.is_list_activity = True
+        elif not self.resolves_type(cls.extends, "android.app.Activity"):
+            raise Unsupported("Only direct android.app.Activity or android.app.ListActivity is supported")
         if cls.implements:
-            if len(cls.implements) != 1 or not self.is_listener_type(cls.implements[0]):
-                raise Unsupported("Only the bounded View.OnClickListener interface is supported")
-            self.implements_click_listener = True
+            for iface in cls.implements:
+                if self.is_listener_type(iface):
+                    self.implements_click_listener = True
+                elif self.is_seekbar_listener_type(iface):
+                    self.implements_seekbar_listener = True
+                else:
+                    raise Unsupported("Only View.OnClickListener and SeekBar.OnSeekBarChangeListener interfaces are supported")
         if any(not isinstance(item, (J.FieldDeclaration, J.MethodDeclaration, J.ConstructorDeclaration, J.ClassDeclaration)) for item in cls.body):
             raise Unsupported("Initializers and unsupported members require analysis")
         for item in cls.body:
@@ -2126,8 +2794,12 @@ class Translator:
                 self.inner_focus_classes[item.name] = item
         for field in cls.fields:
             if "static" in field.modifiers:
+                if (len(field.declarators) == 1 and not field.type.dimensions and not field.declarators[0].dimensions
+                        and field.declarators[0].initializer is None
+                        and (self.activity_name, field.declarators[0].name) in self.shared_models):
+                    continue
                 if "final" not in field.modifiers or field.type.dimensions or any(d.dimensions for d in field.declarators):
-                    raise Unsupported("Only static final scalar constants are supported")
+                    raise Unsupported("Only static final scalar constants or validated shared model singletons are supported")
                 for d in field.declarators:
                     if d.initializer is None:
                         raise Unsupported("Static final constant requires initializer")
@@ -2224,6 +2896,32 @@ class Translator:
                     and om.body[0].expression.value in {"true", "false"}):
                 methods.pop("onCreateOptionsMenu")
                 self.used_empty_options_menu = True
+            else:
+                methods.pop("onCreateOptionsMenu")
+                select_m = methods.pop("onOptionsItemSelected", None)
+                self._translate_options_menu(om, select_m)
+
+        if "onKeyDown" in methods:
+            kd = methods.pop("onKeyDown")
+            self._translate_on_key_down(kd)
+
+        if self.implements_seekbar_listener:
+            for noop_name in ("onStartTrackingTouch", "onStopTrackingTouch"):
+                if noop_name in methods:
+                    nm = methods.pop(noop_name)
+                    if (nm.modifiers != {"public"} or nm.return_type is not None or len(nm.parameters) != 1
+                            or not self.resolves_type(nm.parameters[0].type, "android.widget.SeekBar")
+                            or nm.throws or nm.type_parameters or nm.body):
+                        raise Unsupported("SeekBar tracking touch callbacks must be empty: " + noop_name)
+            if "onProgressChanged" in methods:
+                pc = methods.pop("onProgressChanged")
+                if (pc.modifiers != {"public"} or pc.return_type is not None or len(pc.parameters) != 3
+                        or any(p.varargs or p.annotations for p in pc.parameters)
+                        or not self.resolves_type(pc.parameters[0].type, "android.widget.SeekBar")
+                        or not (isinstance(pc.parameters[1].type, J.BasicType) and pc.parameters[1].type.name == "int")
+                        or not (isinstance(pc.parameters[2].type, J.BasicType) and pc.parameters[2].type.name == "boolean")
+                        or pc.throws or pc.type_parameters or pc.body is None):
+                    raise Unsupported("Unsupported onProgressChanged signature")
 
         if "onResume" in methods:
             resume = methods.pop("onResume")
@@ -2249,14 +2947,14 @@ class Translator:
 
         def callbacks(node):
             out = set()
-            for key in ("on_click", "on_change", "on_text_changed", "on_focus_change"):
+            for key in ("on_click", "on_change", "on_text_changed", "on_focus_change", "on_item_click"):
                 if key in node:
                     out.add(node[key])
             for child in node.get("children", []):
                 out |= callbacks(child)
             return out
 
-        required = callbacks(self.page["ui"]) - self.dynamic_handlers.keys()
+        required = callbacks(self.page["ui"]) - self.dynamic_handlers.keys() - set(self.menu_items)
         if not required <= methods.keys():
             raise Unsupported("Missing click handler method")
         for name in sorted(required):
@@ -2276,6 +2974,25 @@ class Translator:
         self.allow_startup_locals = True
         for name, (hkind, method, meta) in self.dynamic_handlers.items():
             if hkind == "picker":
+                self.local_scalars = {meta: "int"}
+                ops = self.statements(method.body)
+                self.local_scalars = {}
+                self.page["handlers"].append({"name": name, "param": meta, "param_type": "int", "operations": ops})
+            elif hkind == "seekbar":
+                sb_param, prog_param, user_param = (p.name for p in method.parameters)
+                self.in_listener = False
+                self.in_seekbar_listener = True
+                self.widget_params = {sb_param: meta}
+                self.local_scalars = {prog_param: "int"}
+                self.expr_params = {user_param: {"kind": "literal", "value": True}}
+                ops = self.statements(method.body)
+                self.widget_params = {}
+                self.local_scalars = {}
+                self.expr_params = {}
+                self.in_seekbar_listener = False
+                self.in_listener = True
+                self.page["handlers"].append({"name": name, "param": prog_param, "param_type": "int", "operations": ops})
+            elif hkind == "list_item_click":
                 self.local_scalars = {meta: "int"}
                 ops = self.statements(method.body)
                 self.local_scalars = {}
@@ -2321,10 +3038,30 @@ class Translator:
                 "EMPTY_OPTIONS_MENU_IGNORED",
                 "Recognized empty no-op onCreateOptionsMenu(Menu) returning a boolean literal without menu inflation.",
             )
-        if self.used_locale_decimal_format or any(h.used_locale_format for h in self.helpers.values()):
+        if self.used_cosmetic_image:
+            self._warn_once(
+                "COSMETIC_IMAGE_IGNORED",
+                "Static decorative ImageView elements without listeners or Java bindings were omitted from functional UI layout.",
+            )
+        if self.used_toast:
+            self._warn_once(
+                "TOAST_DISPLAY_APPROXIMATED",
+                "Android Toast.makeText(...).show() notifications are mapped to HarmonyOS promptAction.showToast; transient toast rendering is not asserted in static layout snapshots.",
+            )
+        if self.used_external_view_intent:
+            self._warn_once(
+                "EXTERNAL_VIEW_INTENT_UNVERIFIED",
+                "External http(s) ACTION_VIEW Intent is mapped to HarmonyOS ohos.want.action.viewData; live external browser launch is not verified in closed-world emulator tests.",
+            )
+        if self.used_list_text_filter:
+            self._warn_once(
+                "LIST_TEXT_FILTER_IGNORED",
+                "Android ListView.setTextFilterEnabled(...) keyboard type-to-filter hint is omitted on HarmonyOS List.",
+            )
+        if self.used_locale_decimal_format or any(getattr(h, "used_locale_format", False) for h in self.helpers.values()):
             self._warn_once(
                 "LOCALE_US_DECIMAL_FORMAT",
-                "Bounded String.format(\"%.Nf\", double) / DecimalFormat.getInstance() uses US dot-decimal and comma-grouping formatting; locale-specific separators are not migrated.",
+                "Bounded String.format(\"%.Nf\", double) / DecimalFormat uses US dot-decimal and comma-grouping formatting; locale-specific separators are not migrated.",
             )
 
 
@@ -2358,14 +3095,29 @@ def validate_manifest_contract(app, activity, *, is_entry=True):
                       "showForAllUsers", "showWhenLocked", "inheritShowWhenLocked", "turnScreenOn"):
         if activity.get(ANDROID + attribute, "false") != "false":
             raise Unsupported("Activity " + attribute + " lifecycle is unsupported")
+    flags = {"single_instance": False, "custom_intent_filter": False}
     for attribute, defaults in (("launchMode", {"standard", "0"}),
                                 ("documentLaunchMode", {"none", "0"}),
                                 ("configChanges", {"", "0"}),
                                 ("screenOrientation", {"unspecified", "-1"})):
         if ANDROID + attribute in activity.attrib and activity.get(ANDROID + attribute) not in defaults:
-            raise Unsupported("Activity " + attribute + " requires lifecycle migration")
+            if attribute == "launchMode" and not is_entry and activity.get(ANDROID + attribute) in {"singleInstance", "3"}:
+                flags["single_instance"] = True
+            else:
+                raise Unsupported("Activity " + attribute + " requires lifecycle migration")
+    if not is_entry:
+        for flt in activity.findall("intent-filter"):
+            if flt.findall("data"):
+                raise Unsupported("Secondary Activity <intent-filter> with <data> deep links is unsupported")
+            actions = [a.get(ANDROID + "name", "") for a in flt.findall("action")]
+            cats = {c.get(ANDROID + "name", "") for c in flt.findall("category")}
+            if (not actions or any(a.startswith("android.intent.action.") for a in actions)
+                    or cats - {"android.intent.category.DEFAULT"}):
+                raise Unsupported("Unsupported secondary Activity <intent-filter>")
+            flags["custom_intent_filter"] = True
     if activity.get(ANDROID + "parentActivityName"):
         raise Unsupported("Parent Activity navigation is unsupported")
+    return flags
 
 
 def _is_launcher_activity(activity_elem):
@@ -2418,28 +3170,7 @@ def analyze_decoded(decoded, sha="test-only"):
                 raise Unsupported("Multi-Activity APK requires exactly one MAIN/LAUNCHER entry Activity")
             entry_elem = launchers[0]
 
-        declared = []
-        seen_ids = set()
-        page_targets = {}
-        for elem in activities:
-            is_entry = elem is entry_elem
-            validate_manifest_contract(app, elem, is_entry=is_entry)
-            qual = _resolve_activity_name(elem.attrib[ANDROID + "name"], package)
-            simple = qual.rsplit(".", 1)[-1]
-            if not IDENTIFIER.fullmatch(simple) or simple in seen_ids:
-                raise Unsupported("Duplicate or invalid Activity simple name: " + simple)
-            seen_ids.add(simple)
-            src_path = decoded / "sources" / (qual.replace(".", "/") + ".java")
-            declared.append({"id": simple, "activity": qual, "source": src_path, "is_entry": is_entry})
-            page_targets[simple] = simple
-            page_targets[qual] = simple
-
-        entry_info = next(d for d in declared if d["is_entry"])
-        ir["source"]["activity"] = entry_info["activity"]
-        if len(declared) > 1:
-            ir["source"]["activities"] = [d["activity"] for d in declared]
-
-        # Pre-load ids and default strings for helper classes
+        # Pre-load ids and default strings for helper classes and Activity labels
         public = resources / "res/values/public.xml"
         ids = {int(e.attrib["id"], 16): (e.attrib["type"], e.attrib["name"]) for e in ET.parse(public).getroot() if "id" in e.attrib} if public.exists() else {}
         strings = {}
@@ -2449,6 +3180,44 @@ def analyze_decoded(decoded, sha="test-only"):
                 for e in ET.parse(f).getroot():
                     if e.tag == "string" and "name" in e.attrib:
                         strings[e.attrib["name"]] = unescape_android_xml_text("".join(e.itertext()))
+
+        declared = []
+        seen_ids = set()
+        page_targets = {}
+        any_single_instance = False
+        any_custom_intent_filter = False
+        for elem in activities:
+            is_entry = elem is entry_elem
+            mflags = validate_manifest_contract(app, elem, is_entry=is_entry)
+            any_single_instance = any_single_instance or mflags["single_instance"]
+            any_custom_intent_filter = any_custom_intent_filter or mflags["custom_intent_filter"]
+            qual = _resolve_activity_name(elem.attrib[ANDROID + "name"], package)
+            simple = qual.rsplit(".", 1)[-1]
+            if not IDENTIFIER.fullmatch(simple) or simple in seen_ids:
+                raise Unsupported("Duplicate or invalid Activity simple name: " + simple)
+            seen_ids.add(simple)
+            src_path = decoded / "sources" / (qual.replace(".", "/") + ".java")
+            title = None
+            raw_label = elem.get(ANDROID + "label", "")
+            raw_theme = elem.get(ANDROID + "theme", "")
+            if not is_entry and raw_label and "NoTitleBar" not in raw_theme and "NoActionBar" not in raw_theme:
+                if raw_label.startswith("@string/"):
+                    key = raw_label.split("/", 1)[1]
+                    if key in strings:
+                        title = strings[key]
+                elif not raw_label.startswith("@"):
+                    title = raw_label
+            declared.append({
+                "id": simple, "activity": qual, "source": src_path, "is_entry": is_entry,
+                "single_instance": mflags["single_instance"], "title": title,
+            })
+            page_targets[simple] = simple
+            page_targets[qual] = simple
+
+        entry_info = next(d for d in declared if d["is_entry"])
+        ir["source"]["activity"] = entry_info["activity"]
+        if len(declared) > 1:
+            ir["source"]["activities"] = [d["activity"] for d in declared]
 
         allowed_sources = {d["source"].resolve() for d in declared}
         activity_dirs = {d["source"].parent.resolve() for d in declared}
@@ -2469,8 +3238,26 @@ def analyze_decoded(decoded, sha="test-only"):
                 continue
             raise Unsupported("Additional application/library classes require analysis: " + f.name)
 
+        # Scan declared Activities for public static <StatefulModelHelper> singleton declarations
+        shared_models = {}
+        for d in declared:
+            act_tree = javalang.parse.parse(d["source"].read_text(encoding="utf-8"))
+            if len(act_tree.types) == 1 and isinstance(act_tree.types[0], J.ClassDeclaration):
+                act_cls = act_tree.types[0]
+                for field in act_cls.fields:
+                    if ("static" in field.modifiers and "final" not in field.modifiers
+                            and isinstance(field.type, J.ReferenceType) and not field.type.dimensions
+                            and not field.type.arguments and len(field.declarators) == 1
+                            and not field.declarators[0].dimensions and field.declarators[0].initializer is None):
+                        tname = Translator.type_name(field.type).rsplit(".", 1)[-1]
+                        if tname in helpers and isinstance(helpers[tname], StatefulModelHelper):
+                            fname = field.declarators[0].name
+                            prefix = f"{act_cls.name}_{fname}"
+                            helpers[tname].ensure_bound(prefix, ir)
+                            shared_models[(act_cls.name, fname)] = (prefix, helpers[tname])
+
         if len(declared) == 1:
-            Translator(ir, resources, helpers=helpers, page_ir=ir, page_targets=page_targets).translate(
+            Translator(ir, resources, helpers=helpers, page_ir=ir, page_targets=page_targets, shared_models=shared_models, page_meta=declared[0]).translate(
                 entry_info["source"].read_text(encoding="utf-8")
             )
         else:
@@ -2484,7 +3271,7 @@ def analyze_decoded(decoded, sha="test-only"):
                     "on_start": [],
                     "handlers": [],
                 }
-                Translator(ir, resources, helpers=helpers, page_ir=p_ir, page_targets=page_targets).translate(
+                Translator(ir, resources, helpers=helpers, page_ir=p_ir, page_targets=page_targets, shared_models=shared_models, page_meta=d).translate(
                     d["source"].read_text(encoding="utf-8")
                 )
                 pages.append(p_ir)
@@ -2494,9 +3281,40 @@ def analyze_decoded(decoded, sha="test-only"):
             for k in ("ui", "state", "on_start", "handlers"):
                 ir[k] = entry_page_ir[k]
 
+            # Enforce fail-closed singleInstance contract: every entry/exit of a singleInstance secondary page must replace/finish
+            si_pages = {d["id"] for d in declared if d["single_instance"]}
+            if si_pages:
+                def _walk_navs(node, src_page):
+                    if isinstance(node, dict):
+                        if node.get("op") == "navigate":
+                            if node["target"] in si_pages and not node.get("finish_current", False):
+                                raise Unsupported("singleInstance secondary Activity must be entered via startActivity + finish()")
+                            if src_page in si_pages and not node.get("finish_current", False):
+                                raise Unsupported("singleInstance secondary Activity must exit via startActivity + finish() or finish()")
+                        for v in node.values():
+                            _walk_navs(v, src_page)
+                    elif isinstance(node, list):
+                        for item in node:
+                            _walk_navs(item, src_page)
+                for p in pages:
+                    _walk_navs(p, p["id"])
+
+        if any_single_instance:
+            ir["diagnostics"].append({
+                "severity": "warning",
+                "code": "SINGLE_INSTANCE_SECONDARY_APPROXIMATED",
+                "message": "Secondary Activity launchMode=\"singleInstance\" (verified replace-only entry/exit, no onNewIntent) is approximated via HarmonyOS single-instance router.replaceUrl.",
+            })
+        if any_custom_intent_filter:
+            ir["diagnostics"].append({
+                "severity": "warning",
+                "code": "CUSTOM_INTENT_FILTER_IGNORED",
+                "message": "Non-launcher custom DEFAULT <intent-filter> declarations on secondary Activities are not exported externally; internal explicit Intent navigation is migrated.",
+            })
+
         for helper in helpers.values():
             required_helper_methods = set(helper.methods) - getattr(helper, "optional_methods", set())
-            if not helper.used_methods or required_helper_methods != helper.used_methods:
+            if not helper.used_methods or not (required_helper_methods <= helper.used_methods):
                 raise Unsupported("Unreferenced helper class or methods require analysis: " + helper.name)
 
         ir["status"] = "supported"

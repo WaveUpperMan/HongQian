@@ -140,3 +140,13 @@ AI核验全部布局/PNG/HAP哈希、编写复现文档和本地证据包；用�
   3. **本地浏览器操作台端到端验收**：启动 `scripts/workbench.py`（`http://127.0.0.1:8767/`，任务目录 `D:/HarmonyTools/workbench/runs-20261202`），委派内置浏览器子代理依次上传 **ND Filter 1.0**、**Rule of Three 1.0.1** 与 **multipage-ledger.apk**，逐一完成预检、工程生成（核对全部中文诊断提示）、未签名 HAP 构建、模拟器安装与可见窗口启动（`scope: emulator_window_visible`）及 `390×844` 窄屏无水平溢出核验；随后在宿主端通过 HTTP 实测下载全部 3 份工程 ZIP、未签名 HAP 与 `1320×2232` 截图并逐字节核验 SHA-256（索引见 `records/2026-12-02/workbench-evidence-index.json`）。
   4. **协作与后续路线**：更新文档、日志、索引与 `HANDOFF.md` 中的开发者签名及物理真机验收核查清单；按仓库协作流程核对 CI 与合并。
 - 仍未声称完成：开发者签名、物理鸿蒙真机、Android 真机对比、通用安卓兼容与外部真实多页面应用均未验收。
+
+### 2026-12-03 续记：首个外部真实多页面开源 APK（anDOF 1.3，3 Activity）端到端迁移与模拟器验收
+
+- 工具与模型：Antigravity（Gemini 4 模型），用户明确说明比赛仅需在鸿蒙虚拟机/模拟器运行、用不到物理真机，随后指令“冲外部多页面 APK”。
+- AI 辅助范围：
+  1. **外部真实多页面候选筛选与基线冻结**：排查 F-Droid Archive 多份多 Activity 样本（淘汰含 JADX 误反编译的 `Bodha Converter`、含随机数的 `Yahtzee`/`KanaDrill`、含 `Canvas`/`PreferenceActivity`/`TabActivity`/`ContentProvider` 的样本），选定 `GPL-3.0-only` 许可的 **anDOF 1.3**（`org.quovadit.apps.andof_9.apk`，264,983 字节，SHA-256 `aaff2698...`，3 个 Activity：`anDOF`/`Settings`/`Lenses`，上游 SourceForge tag `v1.3` 提交 `38cd5239...`）。通过 `apksigner` 核验 F-Droid 签名，原位保留未改代码首次转换失败（`andof-convert-v1`，退出码 `2`），并在修改转换器前以 JDK 21（`Locale.US`）重编译 APK 反编译 Java 独立冻结 5 组多页面轨迹 / 43 快照预期（`fixtures/external/andof_13/ui-oracle.json`）。
+  2. **通用受限多页面能力实现**：扩展 `decimal_math.py`（binary32 `parse_float32`、`DecimalFormat` 模式解析）、`helper_classes.py`（受限共享有状态模型类 `StatefulModelHelper` 与方法前置校验）、`semantics.py`、`frontend.py`、`codegen.py`、`verify_apk_case.py`（`seek` 批量步进、`list_click` 自动滚动与未裁剪边界校验、`visible` 断言）与 `workbench_ui/app.js`（7 项新诊断码中文说明）；新增 `tests/test_external_multipage_features.py` 16 项单元与失闭测试。
+  3. **真实故障排查与全量模拟器验收**：原位保留全部中间失败（`pytest-v1`、`andof-emulator-v1` 开机期 Hvigor 内存不足、`andof-emulator-v2` 锁屏与 `Row` 内 `List` 缺垂直 `layoutWeight(1)` 溢出触发底部手势提示弹窗、`andof-emulator-v3` 连续 27/27 快照通过后 `hdc.exe` 内存累积与 `WinError 1455`、`andof-emulator-v4` 端口断连、`andof-emulator-v5` 列表首项 `index=0` 顶边误判裁剪、`andof-audit-v1` `pause` 步缺少 `page` 键）。逐一修复后，最终 `andof-emulator-v6` 在 OpenHarmony-7.0.0.105 模拟器完成全部 **5 组轨迹 / 43 快照、340 次文本断言、90 次可见性断言（含 6 次定焦隐藏）、3 次冷重启持久化读回、全部 3 个 ArkUI 页面实测通过（334 条 HDC 命令）**；独立审计 `andof-audit-v2` 重验全部 43 份布局与 43 张 `1320×2232` PNG 及 HAP 字节码通过；全套本地测试 **`356 passed`**（`pytest-v4`），7 组历史主机对照通过（`legacy-host-v3`）。
+  4. **证据打包与 GitHub 协作**：输出零 APK 证据归档包、工作日志与证据索引，并通过 PR 合入 `main` 核验远程 Windows CI。
+- 仍未声称完成：开发者签名、物理真机运行、Android 真机对照、`Help` 外部浏览器实测与通用安卓兼容仍为 `not_run` / 未验收；本轮成果均由 AI 辅助实现并经自动化校验，仍需参赛队人工复核。

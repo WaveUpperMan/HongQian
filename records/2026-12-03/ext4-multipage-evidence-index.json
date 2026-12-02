@@ -1,0 +1,209 @@
+{
+  "date": "2026-12-03",
+  "scope": "First real external multi-Activity open-source APK (anDOF 1.3, 3 Activities: anDOF/Settings/Lenses) migrated via general bounded SeekBar, ListActivity/ListView, OptionsMenu, onKeyDown(KEYCODE_BACK), View.setVisibility, Toast, external http(s) ACTION_VIEW warning, DecimalFormat pattern, Float.parseFloat, and shared StatefulModelHelper support",
+  "branch": "feat/external-multipage-andof",
+  "base_commit": "11406f333a431954f6224b539f707780f6838d16",
+  "external_case": {
+    "case_name": "andof_13",
+    "provenance": "external_release",
+    "activities": [
+      "org.quovadit.apps.andof.anDOF",
+      "org.quovadit.apps.andof.Settings",
+      "org.quovadit.apps.andof.Lenses"
+    ],
+    "upstream_metadata": {
+      "path": "fixtures\\external\\andof_13\\case.json",
+      "sha256": "a568baea78e7a03e0f6435126b9c168cb2a2438d9820cecba773c3a12d376054",
+      "bytes": 4406
+    },
+    "upstream_license": {
+      "path": "fixtures\\external\\andof_13\\UPSTREAM-LICENSE.txt",
+      "sha256": "0b383d5a63da644f628d99c33976ea6487ed89aaa59f0b3257992deac1171e6b",
+      "bytes": 35821
+    },
+    "frozen_ui_oracle": {
+      "path": "fixtures\\external\\andof_13\\ui-oracle.json",
+      "sha256": "6b74bd28de60f02a2d3cf62f54339eb15153b9bb5871902b1b17d5f5869da268",
+      "bytes": 27568
+    },
+    "reference_scope": "APK_JADX_SOURCE_RECOMPILED_JVM_WITH_NARROW_ANDROID_STUBS_LOCALE_US",
+    "source_apk_sha256": "aaff2698bb6b5afb4ceafa7610b75425a3892ac5cb6dcdf7a9490d43d5dec91b",
+    "fdroid_signer_cert_sha256": "20c9379d78a0785f0a0d57777a2e52ba14f84f98476125d284888fe16d55d894",
+    "signature_execution": {
+      "path": "artifacts\\ext4-mp-20261203\\andof-signature\\execution.json",
+      "sha256": "c978b22693bbbc9f95a328354ed914069344fa7c9ccf8a5d3aaad4f6d6e993d1",
+      "bytes": 963
+    },
+    "unmodified_inspect_execution": {
+      "path": "artifacts\\ext4-mp-20261203\\andof-inspect-v1\\execution.json",
+      "sha256": "261e08a6def515f702ab76b0e6475a0305eb28da1627ea070df99d84cc1e50e3",
+      "bytes": 976
+    },
+    "reference_execution": {
+      "path": "artifacts\\ext4-mp-20261203\\andof-reference-v1\\execution.json",
+      "sha256": "8cdb9841dd424a29c5aedcef3dd838c5ae1fe802c1f76197fce421e3f34c9ecb",
+      "bytes": 1025
+    },
+    "summary_path": "D:\\HarmonyTools\\evaluation\\20261203\\andof-emulator-v6\\summary.json",
+    "summary_sha256": "de8ab0e512ce8d9a000541edd4dc08b31c67dc89365860bfc612e077b1036c4d",
+    "hap_sha256": "44f437f32800c68c49a40bd2738f39918a2ebfdd611fb72880ebc3caf7e40952",
+    "bundle_name": "org.hongqian.migrated.paaff2698bb6b",
+    "stages": {
+      "project_generation": "passed_with_explicit_scope_warnings",
+      "host_semantics": "passed (5 multi-page traces / 43 snapshots)",
+      "harmony_build": "passed_unsigned",
+      "installation": "passed_emulator_unsigned",
+      "emulator_behavior": "passed_emulator"
+    },
+    "traces": 5,
+    "host_snapshots": 43,
+    "emulator_snapshots": 43,
+    "png_hashes_rechecked": 43,
+    "actual_layouts_rechecked": 43,
+    "text_assertions_rechecked": 340,
+    "visible_assertions_rechecked": 90,
+    "hidden_visible_assertions_rechecked": 6,
+    "cold_restarts_verified": 3,
+    "pages_observed": [
+      "Lenses",
+      "Settings",
+      "anDOF"
+    ],
+    "arkui_page_paths_observed": [
+      "pages/Index",
+      "pages/Page_Lenses",
+      "pages/Page_Settings"
+    ],
+    "device_commands": 334,
+    "device": {
+      "guest_fullname": "OpenHarmony-7.0.0.105",
+      "api_version": "26",
+      "model": "emulator",
+      "boot_completed": "true",
+      "manufacturer": "HUAWEI",
+      "release_type": "Release"
+    },
+    "diagnostics": [
+      {
+        "severity": "warning",
+        "code": "COSMETIC_IMAGE_IGNORED",
+        "message": "Static decorative ImageView elements without listeners or Java bindings were omitted from functional UI layout."
+      },
+      {
+        "severity": "warning",
+        "code": "TOAST_DISPLAY_APPROXIMATED",
+        "message": "Android Toast.makeText(...).show() notifications are mapped to HarmonyOS promptAction.showToast; transient toast rendering is not asserted in static layout snapshots."
+      },
+      {
+        "severity": "warning",
+        "code": "EXTERNAL_VIEW_INTENT_UNVERIFIED",
+        "message": "External http(s) ACTION_VIEW Intent is mapped to HarmonyOS ohos.want.action.viewData; live external browser launch is not verified in closed-world emulator tests."
+      },
+      {
+        "severity": "warning",
+        "code": "LOCALE_US_DECIMAL_FORMAT",
+        "message": "Bounded String.format(\"%.Nf\", double) / DecimalFormat uses US dot-decimal and comma-grouping formatting; locale-specific separators are not migrated."
+      },
+      {
+        "severity": "warning",
+        "code": "LIST_TEXT_FILTER_IGNORED",
+        "message": "Android ListView.setTextFilterEnabled(...) keyboard type-to-filter hint is omitted on HarmonyOS List."
+      },
+      {
+        "severity": "warning",
+        "code": "SINGLE_INSTANCE_SECONDARY_APPROXIMATED",
+        "message": "Secondary Activity launchMode=\"singleInstance\" (verified replace-only entry/exit, no onNewIntent) is approximated via HarmonyOS single-instance router.replaceUrl."
+      },
+      {
+        "severity": "warning",
+        "code": "CUSTOM_INTENT_FILTER_IGNORED",
+        "message": "Non-launcher custom DEFAULT <intent-filter> declarations on secondary Activities are not exported externally; internal explicit Intent navigation is migrated."
+      },
+      {
+        "severity": "warning",
+        "code": "DEFAULT_RESOURCE_CONFIG_ONLY",
+        "message": "Only default portrait layout and default res/values resources are migrated; alternate resource configurations ignored: values-at"
+      },
+      {
+        "severity": "warning",
+        "code": "COSMETIC_LAYOUT_ONLY",
+        "message": "Basic component structure is generated; pixel layout, theme, keyboard and accessibility fidelity are not verified."
+      }
+    ],
+    "passed": true
+  },
+  "audit": {
+    "path": "artifacts\\ext4-mp-20261203\\andof-audit-v2\\audit.json",
+    "sha256": "11f77592a3b9926524d39dc4b0cfb6195480254f49e3e3a77bfda0b3b2020169",
+    "bytes": 1414
+  },
+  "emulator_execution": {
+    "path": "artifacts\\ext4-mp-20261203\\andof-emulator-v6\\execution.json",
+    "sha256": "57fb8d8bf6e3c0f504b7d6c6f2fbcd620fa4af8780878734f07ab8a9e5f99e09",
+    "bytes": 1537
+  },
+  "pytest": {
+    "summary": "356 passed in 132.48s (0:02:12)",
+    "execution": {
+      "path": "artifacts\\ext4-mp-20261203\\pytest-v4\\execution.json",
+      "sha256": "b7b882018d3455345824a3ec7c4b2791d3455c734bb40deedb760d13c6e70417",
+      "bytes": 1158
+    }
+  },
+  "legacy_host_semantics": {
+    "summary": "7/7 passed (HOST_ONLY)",
+    "execution": {
+      "path": "artifacts\\ext4-mp-20261203\\legacy-host-v3\\execution.json",
+      "sha256": "ae21df49d470bb949373170b3448b75709c1f34880c289975743dc4294b23cba",
+      "bytes": 1262
+    }
+  },
+  "preserved_failures": {
+    "first_unmodified_convert": {
+      "path": "artifacts\\ext4-mp-20261203\\andof-convert-v1\\execution.json",
+      "sha256": "735032ebaf7362924ddbb0074db99f769c1ade731d5027adcdb07513104e3c90",
+      "bytes": 970
+    },
+    "first_pytest_env_and_pattern_test": {
+      "path": "artifacts\\ext4-mp-20261203\\pytest-v1\\execution.json",
+      "sha256": "dac80f3c812fa99236d8d86261f71e9933e2c5a8d3ada3a947fa11fd319bf351",
+      "bytes": 1085
+    },
+    "emulator_v1_hvigor_oom_during_boot": {
+      "path": "artifacts\\ext4-mp-20261203\\andof-emulator-v1\\execution.json",
+      "sha256": "67a0da5d1b57331c9a53845409c55c517a8774be28ad38f555dcf6222444c7e0",
+      "bytes": 1463
+    },
+    "emulator_v2_lockscreen_and_list_gesture_bar_overlap": {
+      "path": "artifacts\\ext4-mp-20261203\\andof-emulator-v2\\execution.json",
+      "sha256": "7625b1abcd93c77028b244411fbcaa7040a29f99b6ea6d2dfbc06ac7f7b1f870",
+      "bytes": 1463
+    },
+    "emulator_v3_hdc_memory_exhaustion_after_27_snapshots": {
+      "path": "artifacts\\ext4-mp-20261203\\andof-emulator-v3\\execution.json",
+      "sha256": "0645d733849872e2650c358a38a0b302216f943d27c3709a767a0e77a9fb1d30",
+      "bytes": 1511
+    },
+    "emulator_v4_emulator_port_disconnect": {
+      "path": "artifacts\\ext4-mp-20261203\\andof-emulator-v4\\execution.json",
+      "sha256": "2d190ed299766241a30256c6707279c82a5be7da7b4691faf06de8dcf5081c17",
+      "bytes": 1537
+    },
+    "emulator_v5_list_index0_top_edge_bound_check": {
+      "path": "artifacts\\ext4-mp-20261203\\andof-emulator-v5\\execution.json",
+      "sha256": "9a2a02686b6f43b3ac4178bfc3292200f39cb8fc30e87919fb685375c1afe9f0",
+      "bytes": 1201
+    },
+    "audit_v1_pause_step_missing_page_key": {
+      "path": "artifacts\\ext4-mp-20261203\\andof-audit-v1\\execution.json",
+      "sha256": "a8976ba254b873b892d7435eb084e2162a95362cbe8530e90d94159abd1689dd",
+      "bytes": 1568
+    }
+  },
+  "not_verified": {
+    "signing": "not_run",
+    "android_device_behavior": "not_run",
+    "physical_harmony_device_behavior": "not_run",
+    "device_behavior_comparison": "not_run"
+  }
+}
