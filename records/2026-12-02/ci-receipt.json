@@ -54,5 +54,29 @@
         "real_device_comparison": false
       }
     }
+  },
+  "pull_request": {
+    "number": 1,
+    "url": "https://github.com/WaveUpperMan/HongQian/pull/1",
+    "head": "feat/reactive-form-migration",
+    "base": "main",
+    "merge_commit": "b61682cc11e57a74ef23fc768a648b9cd5159bb0"
+  },
+  "main_run": {
+    "run_id": 46929340948,
+    "head_sha": "b61682cc11e57a74ef23fc768a648b9cd5159bb0",
+    "conclusion": "success",
+    "url": "https://github.com/WaveUpperMan/HongQian/actions/runs/46929340948",
+    "artifact_id": 15632204857,
+    "artifact_digest": "sha256:10ce45c1b7ccf709436c78177e0ee4f146da3d92b9aed49e8d7e5e79eeb5a8db",
+    "pytest_summary": "340 passed in 30.99s",
+    "pytest_log_sha256": "81966871f7f3400584fad277dec7ff63addac87d44e2428b82608575ae5d68b2",
+    "semantics_log_sha256": "8a443b09a2c9a7b136fdab1b887f2cb3cc59d6fd82dec24820b481c6043bd3cc",
+    "host_comparison": {
+      "scope": "HOST_ONLY: neither Android nor HarmonyOS device execution",
+      "trace_cases": 7,
+      "passed": true,
+      "real_device_comparison": false
+    }
   }
 }
