@@ -22,21 +22,54 @@ sources are test oracles, never converter inputs. Missing semantics are blockers
 }
 ```
 
-UI types: column, row, text, button, input. IDs must be unique identifiers.
+UI types: column, row, text, button, input, picker. IDs must be unique identifiers.
 Both XML clicks and supported anonymous Button listeners normalize to `on_click`
 and a handler. Listener callbacks are not executed during startup; captured widget
 bindings must remain stable. Listener registration itself adds no state operation.
+`NumberPicker` normalizes to `picker` with `min <= initial <= max`, optional
+string `labels` (length `max - min + 1`), and optional `on_change` pointing to a
+handler declaring `"param"` with `"param_type": "int"`. Picker auxiliary IDs
+(`<id>_dec`, `<id>_inc`, `<id>_picker`) must not collide with layout IDs.
 Input widgets have optional initial `text`. Only column/row have children.
-State types: int, string. Integers follow signed Java int32 semantics.
-Operations: assign(state), set_text(widget), if(condition, then[], else[]),
-try(body[], catch[]). The latter models one unused `java.lang.Exception` catch,
+State types: int, string, bool. Integers follow signed Java int32 semantics;
+pure helper expressions also support signed Java int64 `long` semantics.
+Optional top-level IR sections:
+- `storage`: `[{"store": "<name>", "kind": "preferences"}]` (nonempty UTF-8
+  store name <= 200 bytes without `/`, `\`, `..`, or NUL).
+- `arrays`: `{"<name>": {"element_type": "int|double|string", "values": [...]}}`
+  for validated static final 1D constant arrays in pure helper classes.
+- `functions`: acyclic, definitely-returning pure static helper functions
+  `[{"name", "params", "return_type", "operations"}]` that cannot access Activity
+  state, widgets, or storage.
+- `on_pause`: activity operations mapped from `Activity.onPause()`, emitted as
+  ArkUI `onPageHide()` on `@Entry struct Index`.
+- `on_save_instance_state`: bounded scalar `Bundle.put*` entries recognized from
+  `Activity.onSaveInstanceState(Bundle)` with explicit warning
+  `INSTANCE_STATE_COLD_START_ONLY`.
+
+Operations: assign(state), set_text(widget), set_picker(picker),
+local_decl(name, type, expr), local_assign(name, expr), return(expr, pure functions only),
+pref_commit(store, edits[]), if(condition, then[], else[]), try(body[], catch[]).
+`pref_commit` models an atomic `SharedPreferences.Editor` transaction
+(`clear`, `remove(key)`, `put(key, value_type, value)`) committed by `.commit()` or
+`.apply()`. Uncommitted editor writes, non-zero preference modes, and dynamic
+store names must block. On HarmonyOS, `pref_commit` maps each validated store
+name via a deterministic ASCII prefix (`hq_pref_<sha256[:16]>`) to
+`@kit.ArkData` `preferences.getPreferencesSync` + `putSync`/`deleteSync`/`clearSync`
++ `flushSync()`.
+`try` models one unused `java.lang.Exception` catch,
 without resources/finally; preceding successful effects remain after an error.
-Expressions: literal(value int/finite-double/string/bool), state(name), input(id),
+Expressions: literal(value int/finite-double/string/bool), long_literal(int64),
+state(name), local(name), input(id), picker_value(id), array_get(array, index),
+call(function, args[]), cast(target_type, expr), ternary(condition, then, else),
+format_fixed(decimals 0..6, expr), pref_get(store, key, value_type, default),
+has_saved_state, saved_state_get(key, value_type, default),
 binary(operator + - * / % == != < <= > >= && ||, left, right),
 unary(operator - !, operand), to_string(expr), parse_int(expr), parse_double(expr).
 String concatenation uses operator + when either operand is string.
 `input(id)` is the current input widget string, not its initial value.
 `set_text` evaluates its expression once and updates that widget's stored string.
+`set_picker` clamps to `[min, max]` without invoking `on_change`.
 `if` keys are condition, then, else. Unknown forms must raise a blocker.
 `parse_double` requires a direct input whose widget declares `input_filter:
 "digits"`; arbitrary string expressions must block. Only ASCII digits and empty
@@ -44,21 +77,32 @@ input are in this domain. Empty input throws; long digit strings may overflow to
 infinity. This does not implement the full Java `Double.parseDouble` grammar.
 The frontend rejects signed/decimal input modes instead of silently dropping them.
 Double arithmetic uses binary64, including NaN/infinity/signed zero; converting a
-double to text follows the bounded JDK 21 reference checks. This is tested, not a
-proof for every Android runtime or every binary64 value. State fields stay int/string.
+double to text follows the bounded JDK 21 reference checks. `format_fixed`
+models bounded `String.format("%.Nf", double)` (`N` in `0..6`) under dot-decimal
+US formatting (`LOCALE_US_DECIMAL_FORMAT` warning). Narrowing `(int)`/`(long)`
+casts follow JLS §5.1.3 clamping/truncation. This is tested, not a
+proof for every Android runtime or every binary64 value. State fields stay int/string/bool.
 An input action replaces the widget text; digits controls filter non-ASCII digits.
 Native UI input/IME edit sequences outside the tested domain are not proved equivalent.
 
-TableLayout/TableRow normalize to column/row without spanning. Table column sizes,
-themes and padding are approximate and receive a cosmetic-fidelity warning.
+TableLayout/TableRow and RelativeLayout normalize to column/row without spanning
+or relative positioning. Sizes, themes, margins, positioning and padding are
+approximate and receive a cosmetic-fidelity warning (`COSMETIC_LAYOUT_ONLY`).
+Alternate resource qualifiers (such as `layout-land` or non-default locale
+`values-*`) receive `DEFAULT_RESOURCE_CONFIG_ONLY`.
 Activity `implements View.OnClickListener` binds `this` only during startup;
-the callback parameter must be unused. Private zero-argument void helpers are
-expanded with recursion/depth checks. A scalar private-field compiler bridge is
-accepted only after proving its whole signature/body and discarded-return call;
-the name or synthetic comment is never evidence of its meaning.
+the callback parameter must be unused. Private zero-argument void helpers (and
+JADX-promoted public zero-argument void helpers proven to be called from an
+anonymous inner listener of the same Activity, excluding lifecycle overrides)
+are expanded with recursion/depth checks. Constant-only `BuildConfig.java` and
+same-package stateless static helper classes with `static final` scalar/1D-array
+constants and bounded pure methods are accepted only when all helper methods are
+referenced; unreferenced or stateful classes block. A scalar private-field
+compiler bridge is accepted only after proving its whole signature/body and
+discarded-return call; the name or synthetic comment is never evidence of its meaning.
 
-No Java float/long fields, null, reflection, native code, network, background
-services, custom views, multidex or platform permissions are supported.
+No Java float fields, SQLite, arbitrary file I/O, null, reflection, native code,
+network, background services, custom views, multidex or platform permissions are supported.
 
 Diagnostic format: {severity: error|warning|info, code, message, location?}.
 Warnings may concern cosmetic attributes only; unknown behavior is an error.

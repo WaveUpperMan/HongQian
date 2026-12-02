@@ -22,8 +22,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-TEXT_TYPES = {'text', 'input', 'button'}
-DEVICE_TYPES = {'text': 'Text', 'input': 'TextInput', 'button': 'Button'}
+TEXT_TYPES = {'text', 'input', 'button', 'picker'}
+DEVICE_TYPES = {'text': 'Text', 'input': 'TextInput', 'button': 'Button', 'picker': 'Text'}
 ORIGIN_TYPES = ('self_authored_fixture', 'external_release', 'upstream_source_built', 'independent_ai_fixture')
 
 
@@ -122,6 +122,14 @@ def validate_oracle(oracle, ir, expected_apk_sha256):
                 node = controls.get(action['target'], {})
                 if node.get('type') != 'button' or 'on_click' not in node:
                     raise ValueError('Oracle click target is not a bound IR button')
+            elif (isinstance(action, dict) and set(action) == {'type', 'target', 'value'}
+                  and action['type'] == 'select' and isinstance(action['target'], str)
+                  and type(action['value']) is int):
+                node = controls.get(action['target'], {})
+                if node.get('type') != 'picker' or not (node['min'] <= action['value'] <= node['max']):
+                    raise ValueError('Oracle select target is not a valid IR picker/range')
+            elif isinstance(action, dict) and action in ({'type': 'pause'}, {'type': 'restart'}):
+                pass
             else:
                 raise ValueError('Unsupported or repeated oracle action')
             expected = step.get('text')
@@ -137,8 +145,19 @@ def actions_for_trace(trace):
     actions = []
     for step in trace['steps'][1:]:
         action = step['action']
-        actions.append({'click': action['target']} if action['type'] == 'click'
-                       else {'input': action['target'], 'text': action['value']})
+        t = action['type']
+        if t == 'click':
+            actions.append({'click': action['target']})
+        elif t == 'input':
+            actions.append({'input': action['target'], 'text': action['value']})
+        elif t == 'select':
+            actions.append({'select': action['target'], 'value': action['value']})
+        elif t == 'pause':
+            actions.append({'pause': True})
+        elif t == 'restart':
+            actions.append({'restart': True})
+        else:
+            raise ValueError('Unsupported oracle action: ' + str(t))
     return actions
 
 
@@ -221,8 +240,69 @@ def exercise_emulator(project, build, ir, oracle, output, target, ide, image_met
               'installation': 'not_run', 'signing': 'not_run', 'bundle_name': bundle,
               'source_apk_sha256': ir['source']['sha256'], 'hap_sha256': artifact['sha256'],
               'build_evidence': build['evidence_file'], 'snapshots_expected': sum(len(t['steps']) for t in oracle['traces']),
-              'snapshots_checked': 0, 'traces': []}
+              'snapshots_checked': 0, 'persistence_restarts_verified': 0, 'traces': []}
     device = driver.Device(detect_ide(ide) / 'sdk/default/openharmony/toolchains/hdc.exe', target, commands)
+    has_storage = bool(ir.get('storage'))
+
+    def _window_has_bundle(tree, expected_bundle):
+        found = False
+        def visit(node, owner=None, visible=True):
+            nonlocal found
+            attrs = node.get('attributes', {})
+            owner = attrs.get('bundleName') or owner
+            visible = visible and attrs.get('visible') not in (False, 'false')
+            if owner == expected_bundle and visible and attrs.get('visible') in (True, 'true'):
+                found = True
+            for child in node.get('children', []):
+                visit(child, owner, visible)
+        visit(tree)
+        return found
+
+    def _select_picker(trace_dir, ident, target_val):
+        import time as _time
+        node = controls[ident]
+        lo, hi = node['min'], node['max']
+        labels = node.get('labels')
+        tree, layout = device.dump(trace_dir, 'before-select-' + ident)
+        driver.guard_input_method_consent(tree, layout)
+        cur_text = driver.find_widget(tree, bundle, ident, 'Text').get('text', '')
+        if labels is not None:
+            if cur_text not in labels:
+                raise ValueError(f'Picker {ident!r} displayed unexpected label {cur_text!r}')
+            cur_val = lo + labels.index(cur_text)
+        else:
+            cur_val = int(cur_text)
+        if cur_val == target_val:
+            return
+        span = hi - lo + 1
+        if hi - lo >= 3:
+            fwd = (target_val - cur_val) % span
+            bwd = (cur_val - target_val) % span
+            btn_id, steps_count = (ident + '_inc', fwd) if fwd <= bwd else (ident + '_dec', bwd)
+        else:
+            btn_id, steps_count = (ident + '_inc', target_val - cur_val) if target_val > cur_val else (ident + '_dec', cur_val - target_val)
+        btn = driver.find_widget(tree, bundle, btn_id, 'Button')
+        point = driver.bounds_center(btn.get('bounds', ''), tree['attributes'].get('bounds', ''))
+        for _ in range(steps_count):
+            device.run('shell', 'uitest', 'uiInput', 'click', *point)
+            _time.sleep(0.15)
+
+    def _pause_to_background(trace_dir, step_label):
+        import time as _time
+        # KEYCODE_HOME = 1 per SDK @ohos.multimodalInput.keyCode.d.ts
+        device.run('shell', 'uitest', 'uiInput', 'keyEvent', 1)
+        deadline = _time.monotonic() + 10.0
+        while True:
+            tree, path = device.dump(trace_dir, step_label)
+            if not _window_has_bundle(tree, bundle):
+                _time.sleep(0.35)
+                return {'label': step_label, 'lifecycle_transition': 'backgrounded_home',
+                        'background_confirmed': True, 'layout': str(path),
+                        'screenshot': device.capture(trace_dir, step_label)}
+            if _time.monotonic() >= deadline:
+                raise ValueError(f'Timed out waiting for {bundle} to enter background on pause')
+            _time.sleep(0.25)
+
     try:
         result['hdc_version'] = device.run('-v').strip()
         device.wait_ready()
@@ -249,6 +329,8 @@ def exercise_emulator(project, build, ir, oracle, output, target, ide, image_met
             result['traces'].append(replay)
             try:
                 device.run('shell', 'aa', 'force-stop', bundle, expected='force stop process successfully.')
+                if has_storage:
+                    device.run('shell', 'bm', 'clean', '-n', bundle, '-d', expected='clean bundle data files successfully.')
                 device.run('shell', 'aa', 'start', '-a', ability, '-b', bundle, expected='start ability successfully.')
                 for step_index, step in enumerate(trace['steps']):
                     action = step['action']
@@ -262,9 +344,21 @@ def exercise_emulator(project, build, ir, oracle, output, target, ide, image_met
                             device.fill(trace_dir, bundle, action['target'], value)
                         else:
                             transport.fill_utf8_file(device, driver, trace_dir, bundle, action['target'], value)
+                    elif action['type'] == 'select':
+                        _select_picker(trace_dir, action['target'], action['value'])
+                    elif action['type'] == 'pause':
+                        observed = _pause_to_background(trace_dir, f'step-{step_index:03d}')
+                        replay['steps'].append({'step': step_index, 'action': action, **observed})
+                        write_json(trace_dir / 'result.json', replay)
+                        continue
+                    elif action['type'] == 'restart':
+                        device.run('shell', 'aa', 'force-stop', bundle, expected='force stop process successfully.')
+                        device.run('shell', 'aa', 'start', '-a', ability, '-b', bundle, expected='start ability successfully.')
                     expected = {ident: (DEVICE_TYPES[controls[ident]['type']], value) for ident, value in step['text'].items()}
                     observed = device.wait_texts(trace_dir, bundle, expected, f'step-{step_index:03d}')
                     replay['steps'].append({'step': step_index, 'action': action, **observed})
+                    if action['type'] == 'restart':
+                        result['persistence_restarts_verified'] += 1
                     write_json(trace_dir / 'result.json', replay)
                 replay['status'] = 'passed_emulator'
             except (OSError, ValueError, RuntimeError, KeyError, TypeError) as exc:

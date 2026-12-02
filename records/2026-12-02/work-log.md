@@ -1,0 +1,57 @@
+# 2026-12-02 单页面本地存储迁移工作日志
+
+目标：沿 `HANDOFF.md` 下一阶段，研究单页面应用的本地存储迁移，选定许可与来源可追溯、持久化行为明确的真实开源 APK，先固定独立行为预期，再实现受限支持，并在已有鸿蒙模拟器中通过“保存 → 强杀重启 → 读回数据”的持久化验收。
+
+## 1. 接手核对与基线
+
+- 阅读 `HANDOFF.md`、`AGENTS.md`、`CONTRIBUTING.md`、`records/2026-12-02/transfer-check.md`、`README.md`、`docs/support-matrix.md`、`docs/ir-contract.md`。
+- 起始 Git 状态：分支 `main` 与 `origin/main` 均指向 `f076a603584acd7c1e7d69084695805073a0ab5c`，工作区干净。创建功能分支 `feat/local-storage-migration` 开展本轮开发。
+- 本机环境沿用（未重装任何工具链）：
+  - `artifacts/storage-20261202/baseline-doctor`（退出码 `0`）：Python `3.13.1`、JDK `21.0.11.10`、JADX `1.5.6`、Node、DevEco Studio `26.0.0.865` / HarmonyOS SDK `26.0.0.105`（API 26）、`hdc.exe` `Ver: 3.2.0f`。
+  - `artifacts/storage-20261202/baseline-pytest`（退出码 `0`）：基线 `294 passed in 32.48s`（启用既有 `HONGQIAN_LISTENER_APK`）。
+
+## 2. 真实外部开源 APK 选型、冻结与首轮失败
+
+- 筛选已有候选目录与官方 F-Droid Main / F-Droid Archive 索引（`D:/HarmonyTools/external-candidates/20261202/archive-index-v1.jar`）中无权限、无原生 `.so`、无 AndroidX/AppCompat、直接继承 `android.app.Activity` 且具备真实持久化读写的小型应用。
+- 选定 **ND Filter 1.0**（`org.kaziprst.android.ndfilter_1.apk`，54,429 字节，单 DEX 8,804 字节）：
+  - 来源：F-Droid Archive `https://f-droid.org/archive/org.kaziprst.android.ndfilter_1.apk`；上游仓库 `https://github.com/nciric/NDFilter`（v1.0 含许可提交 `026ad9b561b95b2773ab3a699c9a3f62144d9ac8`）。
+  - 许可：Apache-2.0（`fixtures/external/nd_filter_10/UPSTREAM-LICENSE.txt`，SHA-256 `47b3f8af497c63a097d97188fac5003028fc094759c9110a220e8493d34bdebf`）。
+  - APK SHA-256：`741416710eef221e7ebfb07064ee876a810730eb71815bf7070ad106893a6bd0`（与 F-Droid Archive 索引一致）。
+  - 签名核验：`artifacts/storage-20261202/ndfilter-signature`（退出码 `0`），`apksigner` 确认 F-Droid 签名证书 SHA-256 `3df23a80f015d02268c56a3ce8c0e61ad064d5634cda623f02d4ceab9633b217`。
+  - 持久化机制：`onPause()` 写入 `SharedPreferences("Shared preferences", MODE_PRIVATE)` 的 `SHUTTER_INDEX` 与 `ND_INDEX` 并 `commit()`；冷启动 `onCreate(null)` 读回两值、恢复两个 `NumberPicker` 并重算输出。
+- 未改代码前的首轮体检与转换（原位保留）：
+  - `artifacts/storage-20261202/ndfilter-inspect-first`（退出码 `0`）：`requires_semantic_analysis`，无原生库、单 DEX。
+  - `artifacts/storage-20261202/ndfilter-convert-first`（退出码 `2`）：`apk_analysis: "blocked"`，`native_project_generated: false`，阻塞原因为 `Additional application/library classes require analysis: BuildConfig.java`。
+
+## 3. 独立行为预期冻结（先于转换器修改）
+
+- 编写独立参考生成器 `fixtures/external/nd_filter_10/build_reference.py`（仅编译 APK 新反编译 Java + 窄 Android API 替身与跨重启持久化替身，不读取鸿迁 IR），标注 `APK_JADX_SOURCE_RECOMPILED_JVM_WITH_NARROW_ANDROID_STUBS_LOCALE_US`。
+- 首轮冻结 `artifacts/storage-20261202/ndfilter-reference-freeze`（退出码 `0`，输出 `D:/HarmonyTools/evaluation/20261202/ndfilter-reference-v1`）后，对照 `aapt2 dump resources` 发现 JADX 在 `arrays.xml` 中把 `30"` 再转义为 `30\"`。保留 v1 目录，在前端与参考生成器同步实现 Android XML 字符串反转义，并以新批次 `artifacts/storage-20261202/ndfilter-reference-freeze-v2`（退出码 `0`，输出 `D:/HarmonyTools/evaluation/20261202/ndfilter-reference-v2`）复冻 `fixtures/external/nd_filter_10/ui-oracle.json`（SHA-256 `307c60121811701f5420e9ee0d3ac23314056c1a4c11a5049aaadfed9b8c6849`，7 组轨迹 / 55 快照 + 825 组计算网格）。
+
+## 4. 受限本地存储实现与中间失败保留
+
+- 核心改动（不按包名套模板，未知模式全部 fail-closed 阻塞）：
+  - `src/hongqian/semantics.py`：扩展 IR v0.1 支持 `storage`（preferences）、`pref_get`、`pref_commit`、`on_pause`、`on_save_instance_state`/`has_saved_state`/`saved_state_get`、`picker` 控件与 `set_picker`、纯静态 `arrays`/`functions`、64 位 `long`、`cast`、`ternary`、`format_fixed`，主机解释器支持 `select`、`pause`、`restart`。
+  - `src/hongqian/floating.py`：新增匹配 JDK 21 `Locale.US` 的 `format_fixed` 与 JLS §5.1.3 截断强转 `double_to_int32`/`double_to_int64`。
+  - `src/hongqian/helper_classes.py`：新增常量型 `BuildConfig.java` 校验器与同包无状态纯静态辅助类翻译器（支持常量 1D 数组、`StringBuilder`、`Context.getString(R.string.*)`、无递归校验）。
+  - `src/hongqian/frontend.py`：支持受限 `SharedPreferences`（`getSharedPreferences`/`getPreferences` + `MODE_PRIVATE` + `getInt`/`getString`/`getBoolean` + `Editor` `put*`/`remove`/`clear`/`commit`/`apply`，未提交或非零 mode 阻塞）、`onPause()`、显式警告的 `onSaveInstanceState`/`Bundle`、`RelativeLayout`、`NumberPicker` + `R.array` 与 Android XML 反转义。
+  - `src/hongqian/codegen.py`：将 `storage` 映射至 `@kit.ArkData` `preferences`（`EntryAbility` 注入 `UIAbilityContext` 至 `AppStorage`，`getPreferencesSync` + `putSync`/`deleteSync`/`clearSync` + `flushSync()`），`on_pause` 映射至 `onPageHide()`，`long` 使用 `JavaLong` (`bigint`)，`picker` 生成 `-`/文本/`+` 原生 ArkUI 控件。
+  - `scripts/verify_apk_case.py`：扩展支持 `select`、`pause`（发送 `KEYCODE_HOME = 1` 并确认窗口离屏）、`restart`（`aa force-stop` 后不清理数据冷启动读回）以及每条轨迹开始前清理数据的 `bm clean -n <bundle> -d`。
+  - 自建回归夹具：`fixtures/android/storage_note` + `scripts/build_storage_fixture.py`（显式点击保存/清空，双隔离 store，覆盖 `String`/`int`/`boolean`、`apply`/`commit`、`remove`/`clear`；单列，不冒充外部应用）。
+- 保留的中间失败批次：
+  1. `artifacts/storage-20261202/pytest-after-impl-v1`（退出码 `1`，13 项失败）：`ARKTS_DOUBLE` 中新增 `: bigint` 返回类型未被既有浮点测试的 Node 类型剥离正则覆盖。将 `toInt64` 移入 `JavaLong.fromDouble` 后，`pytest-after-impl-v2`（退出码 `0`）`294 passed in 36.23s`。
+  2. `artifacts/storage-20261202/pytest-full-v1`（退出码 `1`，2 项失败）：新增 `tests/test_local_storage.py` 中 `make_decoded` 未传 64 位 hex `sha` 及 Node 测试正则未覆盖 `string[]`。修正测试后，`pytest-full-v2`（退出码 `0`）**`311 passed in 40.37s`**（启用 `HONGQIAN_LISTENER_APK` 与 `HONGQIAN_STORAGE_APK`）。
+  3. `artifacts/storage-20261202/emulator-launch`：2026-11-25 更新的 `Emulator26.0\.emu_config` 重置协议状态为 `disagree`，`Emulator.exe` 提示用户确认 2026 版 HarmonyOS 软件许可与服务协议。AI 未自动确认，停止进程并保留日志；在用户明确回复“授权”后，以 `emulator-launch-v2` 完成确认。
+  4. `artifacts/storage-20261202/ndfilter-emulator-v1`（退出码 `1`，`emulator_snapshots_checked: 0`）：前一条非守护 shell 任务结束时子进程随 Windows 作业对象退出导致 HDC 连接断开。保留原始失败后，改用守护进程 `emulator-launch-v3` 稳定启动 `HongQian_API26` 并以新目录 `ndfilter-emulator-v2` 重跑。
+
+## 5. 分阶段验证结果（严格区分各阶段范围）
+
+| 案例 | 来源类别 | 工程生成 | 主机语义对照 | 未签名 HAP 构建 | 模拟器安装与窗口可见 | 模拟器持久化重启行为验收 |
+|---|---|---|---|---|---|---|
+| **ND Filter 1.0** (`org.kaziprst.android.ndfilter_1.apk`) | 真实外部开源 APK（F-Droid Archive，Apache-2.0） | 通过（带 4 条显式边界警告） | 通过：7 组 / 55 快照 + 825/825 全网格 0 差异（JDK 21 US 替身） | 通过：`passed_build_unsigned`，HAP SHA-256 `dd811bf587a8b47c2b344decd331a5e6d0b97d92e35d265584ea5c1b83ae4ba7` | 通过：`passed_emulator_unsigned`，OpenHarmony-7.0.0.105 (API 26) 窗口可见 | **通过**：7 组 / 55 快照，12 次切后台 `onPause` 确认 + **13 次 `force-stop` 冷重启读回通过**（379 条 HDC 命令） |
+| **storage_note** (`storage-note.apk`) | 自建本地存储回归夹具（不计入外部应用） | 通过 | 通过：1 组 / 11 快照 | 通过：`passed_build_unsigned`，HAP SHA-256 `84d065935a7428c1a9991ebff0578f7a2cf97e2353f2a9d555d10672a2f28818` | 通过：`passed_emulator_unsigned`，OpenHarmony-7.0.0.105 (API 26) 窗口可见 | **通过**：1 组 / 11 快照（含中文 UTF-8“鸿蒙持久化”、未保存强杀丢弃、覆盖写回、`remove`/`clear`），**4 次 `force-stop` 冷重启读回通过**（97 条 HDC 命令） |
+| **全套本地测试与旧主机对照** | 主机单元/回归/对照 | — | 通过：`pytest-full-v2` **311 passed in 40.37s**；`legacy-host-v1` 7 组 JVM/Node 对照通过 | — | — | — |
+
+- 独立事后复核：`artifacts/storage-20261202/milestone-audit-v1/audit.json`（退出码 `0`，SHA-256 `0e459dab3b25d973b0533077a57232d98fd24f94247faf912f2301d1e28c4603`）逐一重读两份 `summary.json`、两份不可变转换报告快照、两份 HAP 哈希、全部 66 份实时布局 JSON 与 66 张 PNG（1320 × 2232）哈希、12 次切后台离屏确认与 17 次冷重启读回，全部一致通过。
+- 仍未验收项：开发者签名、物理鸿蒙真机、Android 真机运行及双端设备等价、`onSaveInstanceState` 配置变更恢复、多页面迁移。
+- 机器可读索引见 `records/2026-12-02/evidence-index.json`。
