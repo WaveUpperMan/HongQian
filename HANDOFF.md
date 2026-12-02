@@ -1,6 +1,6 @@
 # 新聊天交接入口
 
-更新于2026-12-03。11月6日完成首个真实 APK（Power Calculator 0.1）模拟器验收，11月11日完成本地操作台，12月2日—3日连续完成：1）单页面本地存储迁移与第 2 个真实外部开源 APK **ND Filter 1.0** 冷重启持久化验收；2）多页面显式 `Intent` 导航与自建两页回归 `multipage-ledger.apk` 模拟器验收；3）响应式表单/动态启用状态/焦点格式化/高精度小数支持与第 3 个真实外部开源 APK **Rule of Three 1.0.1** 43 快照模拟器验收；4）本地浏览器操作台对 3 份 APK 的端到端实测验收。接手先读本文件与 AGENTS.md，再核对 Git、日志和证据；沿用已安装环境。
+更新于2026-12-03。11月6日完成首个真实 APK（Power Calculator 0.1）模拟器验收，11月11日完成本地操作台，12月2日—3日连续完成：1）单页面本地存储迁移与第 2 个真实外部开源 APK **ND Filter 1.0** 冷重启持久化验收；2）多页面显式 `Intent` 导航与自建两页回归 `multipage-ledger.apk` 模拟器验收；3）响应式表单/动态启用状态/焦点格式化/高精度小数支持与第 3 个真实外部开源 APK **Rule of Three 1.0.1** 43 快照模拟器验收；4）本地浏览器操作台对 3 份 APK 的端到端实测验收；5）首个外部真实多页面开源 APK（第 4 个真实外部案例 **anDOF 1.3**，3 个 Activity：`anDOF`/`Settings`/`Lenses`，GPL-3.0-only）43 快照端到端多页面模拟器验收与独立审计。接手先读本文件与 AGENTS.md，再核对 Git、日志和证据；沿用已安装环境。
 
 ## 项目与用户约束
 
@@ -12,6 +12,11 @@
 
 ## 最新实际结果
 
+- **2026-12-03 首个外部真实多页面开源 APK（anDOF 1.3，3 Activity）端到端验收**（分支 `feat/external-multipage-andof`，见 [12月3日工作日志](records/2026-12-03/work-log.md)、[anDOF 证据索引](records/2026-12-03/ext4-multipage-evidence-index.json) 与 [案例说明](fixtures/external/andof_13/README.md)）：
+  - **第四个真实外部开源 APK 案例（首个外部多页面应用）**：`GPL-3.0-only` 许可的 **anDOF 1.3**（F-Droid Archive 官方签名包 `org.quovadit.apps.andof_9.apk`，SHA-256 `aaff2698bb6b5afb4ceafa7610b75425a3892ac5cb6dcdf7a9490d43d5dec91b`，上游 `https://sourceforge.net/p/andof/code` tag `v1.3` 提交 `38cd5239`），包含 **3 个真实 Activity**（`anDOF`、`Settings` 704 款相机 `ListActivity`、`Lenses` 41 款镜头 `ListActivity`）与共享有状态模型类 `Data.java`。
+  - 新增通用能力：`SeekBar` + `OnSeekBarChangeListener`、`ListActivity`/`ListView`（`@android:id/list`、`ArrayAdapter`、`setSelection`、`OnItemClickListener`）、`ScrollView`、装饰性静态 `ImageView` 警告、`res/menu/*.xml` 选项菜单与 `onOptionsItemSelected`、`onKeyDown(KEYCODE_BACK)` → `onBackPress()`、`View.setVisibility`、`Toast` 近似警告、受限字面量 `http(s)` `ACTION_VIEW` 外链警告、`DecimalFormat` 模式解析、binary32 `Float.parseFloat`、共享有状态模型类 `StatefulModelHelper`（含 2D 常量数组与唯一 store 持久化）、`startActivity`+`finish()` 融合 `replaceUrl`（跳转前同步 `hqRunPause()`）及次级 `singleInstance` 替换跳转后验警告；操作台同步补齐 7 项新诊断码中文说明。
+  - 工程生成（9 条显式作用域警告）、主机对照（5 组多页面轨迹 / 43 快照）、未签名 HAP 构建（SHA-256 `44f437f32800c68c49a40bd2738f39918a2ebfdd611fb72880ebc3caf7e40952`）及 OpenHarmony-7.0.0.105 模拟器端到端多页面验收（**5 组轨迹 / 43 快照、340 次文本断言、90 次可见性断言含 6 次定焦隐藏 `focal_seek`、3 次 `aa force-stop` 强杀冷重启读回、全部 3 个 ArkUI 页面实测通过，334 条 HDC 命令**）均分别留痕并通过事后独立审计（`andof-audit-v2`：43 份布局 + 43 张 `1320×2232` PNG 哈希与字节码重验）。
+  - 最新本地全套测试：`pytest-v4` **`356 passed`**（启用全部 3 份自建真实 DEX 回归 APK），原 7 组历史主机对照通过（`legacy-host-v3`）；所有中间失败（`andof-convert-v1`、`pytest-v1`、`andof-emulator-v1`~`v5`、`andof-audit-v1`）全部原位保留。
 - **2026-12-02 单页面本地存储迁移与持久化验收**（详见 [12月2日工作日志](records/2026-12-02/work-log.md) 与 [证据索引](records/2026-12-02/evidence-index.json)）：
   - **第二个真实外部开源 APK 案例**：Apache-2.0 许可的 **ND Filter 1.0**（F-Droid Archive 官方签名包 `org.kaziprst.android.ndfilter_1.apk`，SHA-256 `741416710eef221e7ebfb07064ee876a810730eb71815bf7070ad106893a6bd0`，上游 `https://github.com/nciric/NDFilter` 提交 `026ad9b5`）。
   - 工程生成、主机 IR 对照（7 组 / 55 快照 + 825 全网格 0 差异，独立预期由 APK 反编译 Java 在 JDK 21 `Locale.US` 下配合持久化替身冻结于实现之前）、真实未签名 HAP 构建（SHA-256 `dd811bf587a8b47c2b344decd331a5e6d0b97d92e35d265584ea5c1b83ae4ba7`）、OpenHarmony-7.0.0.105 模拟器免签安装与持久化行为验收（**7 组 / 55 界面状态、12 次切后台 `onPause`/`onPageHide` 确认、13 次 `aa force-stop` 冷重启读回通过**）均分别留痕并通过事后独立审计（66 份布局 + 66 张 PNG 哈希重验）。
@@ -80,21 +85,19 @@ https://github.com/WaveUpperMan/HongQian 为私有仓库，main跟踪origin/main
 凭据仅在Git Credential Manager；不写入日志、代码或聊天。GitHub连接器无私有访问时，
 使用既有本机Git授权；不重新索要密码/token。协作流程见CONTRIBUTING.md。
 
-三个真实外部开源 APK 案例（**Power Calculator 0.1**、**ND Filter 1.0**、**Rule of Three 1.0.1**）、三份自建真实 DEX 回归（`listener-counter.apk`、`storage-note.apk`、`multipage-ledger.apk`）与两轮浏览器操作台端到端验收均已完成。当前仍明确标注为 `not_run` 的高价值收尾项是**开发者签名与物理鸿蒙真机 / Android 双端真机对照验收**。
+四个真实外部开源 APK 案例（**Power Calculator 0.1**、**ND Filter 1.0**、**Rule of Three 1.0.1** 与首个外部多页面 3-Activity 案例 **anDOF 1.3**）、三份自建真实 DEX 回归（`listener-counter.apk`、`storage-note.apk`、`multipage-ledger.apk`）与两轮浏览器操作台端到端验收均已完成。
 
-### 下一阶段：开发者签名与物理真机验收核查清单（当前均为 `not_run`）
+用户已明确本项目比赛演示与运行面向本地鸿蒙模拟器（`HongQian_API26` / `OpenHarmony-7.0.0.105`），不计划投入物理真机验收。为保持技术诚实，报告与证据索引中仍须将 `signing`、`android_device_behavior`、`physical_harmony_device_behavior`、`device_behavior_comparison` 明确记为 `not_run`，不将模拟器免签验收表述为真机或签名发布等价。
 
-1. **前置准备（严禁将凭据/私钥提交至 Git 或粘贴至日志）**：
-   - 准备一台已开启开发者模式与 USB 调试的鸿蒙真机（HarmonyOS 5/6+）及一台对照 Android 真机。
-   - 在本机 DevEco Studio（`File → Project Structure → Signing Configs`）由团队成员本人登录已实名华为开发者账号，在**被 Git 忽略的 D 盘路径**（例如 `D:/HarmonyTools/signing/`，绝不放入仓库目录）生成调试证书（`.p12`/`.csr`/`.cer`/`.p7b`）。
-2. **真机签名构建与安装（区分于当前未签名 HAP 构建）**：
-   - 将已验证的生成工程（建议优先选取 3 个真实外部开源案例：`Power Calculator 0.1`、`ND Filter 1.0`、`Rule of Three 1.0.1`）复制到新的 D 盘英文目录，注入独立签名配置构建 `signed` HAP；核验新 HAP 签名信息及 SHA-256，并在新报告中将 `signing` 由 `not_run` 更新为实测结果（不得复用旧未签名 HAP）。
-   - 通过 `hdc list targets` 确认真机序列号（非 `127.0.0.1:10001` 环回模拟器），运行 `hdc -t <真机序列号> install <signed.hap>`，分别记录 `const.ohos.fullname`、`const.product.model`（真机型号）、`const.ohos.apiversion` 与每步 UI 布局/截图。
-3. **Android-鸿蒙双端真机行为对照**：
-   - 在 Android 真机安装对应原始未修改 APK（核对源 APK SHA-256），按冻结轨迹（如 `ND Filter 1.0` 的 7 组 / 55 快照与强杀冷重启、`Rule of Three 1.0.1` 的 5 组 / 43 快照与动态 `enabled` 状态）逐一执行并采集双端截图与界面输出。
-   - 对比 Android 真机、鸿蒙真机与独立 JDK 21 预期三方观察值，单独登记 `harmony_device_behavior`、`android_device_behavior` 与 `device_behavior_comparison` 字段，如遇真机输入法/区域格式/字体缩放/权限弹窗差异，须原位保留现场截图与日志后再分析。
-4. **后续能力扩展方向（视真机进度而定）**：
-   - 如需争取首个**外部真实多页面**开源 APK，可评估在通用失闭框架下支持只读 `ScrollView` / `Spinner`（绑定静态 `R.array`）/ 受限静态 `AlertDialog`（仅展示字符串资源与确定关闭），优先选取零 `Random`、零剪贴板、许可清晰的 F-Droid 样本并先冻预期。
+### 下一阶段建议（面向比赛提交与答辩演示）
 
-12月2日—3日完整记录见 [12月2日工作日志](records/2026-12-02/work-log.md)、[本地存储证据索引](records/2026-12-02/evidence-index.json)、[多页面证据索引](records/2026-12-02/multipage-evidence-index.json)、[Rule of Three 证据索引](records/2026-12-02/rdt-evidence-index.json)与[12月2日操作台证据索引](records/2026-12-02/workbench-evidence-index.json)。
+1. **参赛材料与演示整合（高优先级）**：
+   - 重读父目录两份原始比赛 PDF，确认最终提交目录结构、视频演示脚本、技术报告与答辩 PPT 要求。
+   - 准备基于本地浏览器操作台 + `HongQian_API26` 模拟器的现场/录屏演示链路：涵盖单页持久化（**ND Filter 1.0**）、响应式表单（**Rule of Three 1.0.1**）、外部 3-Activity 多页面（**anDOF 1.3**）与诚实失闭阻塞（**Fossify Calculator 1.4.0** JNI 阻塞 / Service 阻塞）。
+   - 由团队成员逐项人工复核操作台界面、诊断文案、技术报告数据与 AI 使用说明章节（`docs/ai-use-log.md`）。
+2. **可选技术增强（如赛前时间充裕）**：
+   - 在通用失闭框架下按需扩展只读 `Spinner`（静态 `R.array`）或受限静态 `AlertDialog`，进一步丰富外部开源对照矩阵；每项扩展仍须先冻独立 JDK 预期并保留未改代码首次失败证据。
+   - 如后续需要真机演示，再在被 Git 忽略的 D 盘路径独立配置 DevEco 自动签名并单独登记 `signing` 与真机阶段字段。
+
+12月2日—3日完整记录见 [12月3日工作日志](records/2026-12-03/work-log.md)、[anDOF 多页面证据索引](records/2026-12-03/ext4-multipage-evidence-index.json)、[12月2日工作日志](records/2026-12-02/work-log.md)、[本地存储证据索引](records/2026-12-02/evidence-index.json)、[多页面证据索引](records/2026-12-02/multipage-evidence-index.json)、[Rule of Three 证据索引](records/2026-12-02/rdt-evidence-index.json)与[12月2日操作台证据索引](records/2026-12-02/workbench-evidence-index.json)。
 继续时优先核对本次证据和Git，不重复样本筛选、安装SDK或旧80步验证。

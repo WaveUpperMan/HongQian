@@ -1,0 +1,967 @@
+{
+  "schema_version": "1.0",
+  "case_name": "andof_13",
+  "source_apk_sha256": "aaff2698bb6b5afb4ceafa7610b75425a3892ac5cb6dcdf7a9490d43d5dec91b",
+  "oracle_kind": "independent_jdk21_apk_jadx_reference",
+  "locale": "en-US",
+  "note": "Generated directly from unmodified org.quovadit.apps.andof_9.apk JADX --no-debug-info sources in JDK 21 against narrow Android stubs; never generated from HongQian IR.",
+  "traces": [
+    {
+      "name": "default_and_sliders_boundary",
+      "steps": [
+        {
+          "action": {
+            "type": "start"
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "2.31 m",
+            "max": "2.73 m",
+            "dof": "0.42 m",
+            "dist": "2.5 m",
+            "hyperfocal": "hyperfocal: 29.51 m ",
+            "distance_text": "Distance: 2.5 m",
+            "focal_text": "Focal: 50 mm",
+            "aperture_text": "Aperture: f/2.8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "seek",
+            "target": "aperture_seek",
+            "value": 6
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "2.14 m",
+            "max": "3.00 m",
+            "dof": "0.86 m",
+            "dist": "2.5 m",
+            "hyperfocal": "hyperfocal: 14.78 m ",
+            "distance_text": "Distance: 2.5 m",
+            "focal_text": "Focal: 50 mm",
+            "aperture_text": "Aperture: f/5.6 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "seek",
+            "target": "focal_seek",
+            "value": 10
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "1.84 m",
+            "max": "3.92 m",
+            "dof": "2.08 m",
+            "dist": "2.5 m",
+            "hyperfocal": "hyperfocal: 6.85 m ",
+            "distance_text": "Distance: 2.5 m",
+            "focal_text": "Focal: 34 mm",
+            "aperture_text": "Aperture: f/5.6 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "seek",
+            "target": "distance_seek",
+            "value": 45
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "5.92 m",
+            "max": "Infinity ",
+            "dof": "Infinity ",
+            "dist": "45 m",
+            "hyperfocal": "hyperfocal: 6.85 m ",
+            "distance_text": "Distance: 45 m",
+            "focal_text": "Focal: 34 mm",
+            "aperture_text": "Aperture: f/5.6 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "seek",
+            "target": "distance_seek",
+            "value": 0
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "0.36 m",
+            "max": "0.40 m",
+            "dof": "0.04 m",
+            "dist": "38 cm",
+            "hyperfocal": "hyperfocal: 6.85 m ",
+            "distance_text": "Distance: 38 cm",
+            "focal_text": "Focal: 34 mm",
+            "aperture_text": "Aperture: f/5.6 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "seek",
+            "target": "focal_seek",
+            "value": 0
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "0.34 m",
+            "max": "0.42 m",
+            "dof": "0.08 m",
+            "dist": "38 cm",
+            "hyperfocal": "hyperfocal: 3.42 m ",
+            "distance_text": "Distance: 38 cm",
+            "focal_text": "Focal: 24 mm",
+            "aperture_text": "Aperture: f/5.6 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "seek",
+            "target": "aperture_seek",
+            "value": 18
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "0.27 m",
+            "max": "0.65 m",
+            "dof": "0.39 m",
+            "dist": "38 cm",
+            "hyperfocal": "hyperfocal: 0.87 m ",
+            "distance_text": "Distance: 38 cm",
+            "focal_text": "Focal: 24 mm",
+            "aperture_text": "Aperture: f/22 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "camera_settings_roundtrip",
+      "steps": [
+        {
+          "action": {
+            "type": "start"
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "2.31 m",
+            "max": "2.73 m",
+            "dof": "0.42 m",
+            "dist": "2.5 m",
+            "hyperfocal": "hyperfocal: 29.51 m ",
+            "distance_text": "Distance: 2.5 m",
+            "focal_text": "Focal: 50 mm",
+            "aperture_text": "Aperture: f/2.8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "target": "settings"
+          },
+          "page": "Settings",
+          "text": {
+            "activity_title": "choose camera:"
+          }
+        },
+        {
+          "action": {
+            "type": "list_click",
+            "target": "list",
+            "index": 2
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "2.35 m",
+            "max": "2.67 m",
+            "dof": "0.32 m",
+            "dist": "2.5 m",
+            "hyperfocal": "hyperfocal: 38.48 m ",
+            "distance_text": "Distance: 2.5 m",
+            "focal_text": "Focal: 50 mm",
+            "aperture_text": "Aperture: f/2.8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "target": "settings"
+          },
+          "page": "Settings",
+          "text": {
+            "activity_title": "choose camera:"
+          }
+        },
+        {
+          "action": {
+            "type": "list_click",
+            "target": "list",
+            "index": 15
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "2.37 m",
+            "max": "2.64 m",
+            "dof": "0.26 m",
+            "dist": "2.5 m",
+            "hyperfocal": "hyperfocal: 46.57 m ",
+            "distance_text": "Distance: 2.5 m",
+            "focal_text": "Focal: 50 mm",
+            "aperture_text": "Aperture: f/2.8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "target": "settings"
+          },
+          "page": "Settings",
+          "text": {
+            "activity_title": "choose camera:"
+          }
+        },
+        {
+          "action": {
+            "type": "back"
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "2.37 m",
+            "max": "2.64 m",
+            "dof": "0.26 m",
+            "dist": "2.5 m",
+            "hyperfocal": "hyperfocal: 46.57 m ",
+            "distance_text": "Distance: 2.5 m",
+            "focal_text": "Focal: 50 mm",
+            "aperture_text": "Aperture: f/2.8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "lens_selection_prime_and_zoom",
+      "steps": [
+        {
+          "action": {
+            "type": "start"
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "2.31 m",
+            "max": "2.73 m",
+            "dof": "0.42 m",
+            "dist": "2.5 m",
+            "hyperfocal": "hyperfocal: 29.51 m ",
+            "distance_text": "Distance: 2.5 m",
+            "focal_text": "Focal: 50 mm",
+            "aperture_text": "Aperture: f/2.8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "target": "lenses"
+          },
+          "page": "Lenses",
+          "text": {
+            "activity_title": "choose lens:"
+          }
+        },
+        {
+          "action": {
+            "type": "list_click",
+            "target": "list",
+            "index": 7
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "3.31 m",
+            "max": "3.72 m",
+            "dof": "0.41 m",
+            "dist": "3.5 m",
+            "hyperfocal": "hyperfocal: 58.98 m ",
+            "distance_text": "Distance: 3.5 m",
+            "focal_text": "Focal: 50 mm",
+            "aperture_text": "Aperture: f/1.4 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": false,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "seek",
+            "target": "aperture_seek",
+            "value": 6
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "3.13 m",
+            "max": "3.96 m",
+            "dof": "0.83 m",
+            "dist": "3.5 m",
+            "hyperfocal": "hyperfocal: 29.51 m ",
+            "distance_text": "Distance: 3.5 m",
+            "focal_text": "Focal: 50 mm",
+            "aperture_text": "Aperture: f/2.8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": false,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "target": "lenses"
+          },
+          "page": "Lenses",
+          "text": {
+            "activity_title": "choose lens:"
+          }
+        },
+        {
+          "action": {
+            "type": "back"
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "3.13 m",
+            "max": "3.96 m",
+            "dof": "0.83 m",
+            "dist": "3.5 m",
+            "hyperfocal": "hyperfocal: 29.51 m ",
+            "distance_text": "Distance: 3.5 m",
+            "focal_text": "Focal: 50 mm",
+            "aperture_text": "Aperture: f/2.8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": false,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "target": "lenses"
+          },
+          "page": "Lenses",
+          "text": {
+            "activity_title": "choose lens:"
+          }
+        },
+        {
+          "action": {
+            "type": "list_click",
+            "target": "list",
+            "index": 11
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "8.74 m",
+            "max": "10.40 m",
+            "dof": "1.66 m",
+            "dist": "9.5 m",
+            "hyperfocal": "hyperfocal: 108.71 m ",
+            "distance_text": "Distance: 9.5 m",
+            "focal_text": "Focal: 96 mm",
+            "aperture_text": "Aperture: f/2.8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "seek",
+            "target": "distance_seek",
+            "value": 15
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "5.24 m",
+            "max": "5.79 m",
+            "dof": "0.55 m",
+            "dist": "5.5 m",
+            "hyperfocal": "hyperfocal: 108.71 m ",
+            "distance_text": "Distance: 5.5 m",
+            "focal_text": "Focal: 96 mm",
+            "aperture_text": "Aperture: f/2.8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "cross_page_persistence_cold_restart",
+      "steps": [
+        {
+          "action": {
+            "type": "start"
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "2.31 m",
+            "max": "2.73 m",
+            "dof": "0.42 m",
+            "dist": "2.5 m",
+            "hyperfocal": "hyperfocal: 29.51 m ",
+            "distance_text": "Distance: 2.5 m",
+            "focal_text": "Focal: 50 mm",
+            "aperture_text": "Aperture: f/2.8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "target": "settings"
+          },
+          "page": "Settings",
+          "text": {
+            "activity_title": "choose camera:"
+          }
+        },
+        {
+          "action": {
+            "type": "list_click",
+            "target": "list",
+            "index": 12
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "2.31 m",
+            "max": "2.73 m",
+            "dof": "0.42 m",
+            "dist": "2.5 m",
+            "hyperfocal": "hyperfocal: 29.51 m ",
+            "distance_text": "Distance: 2.5 m",
+            "focal_text": "Focal: 50 mm",
+            "aperture_text": "Aperture: f/2.8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "target": "lenses"
+          },
+          "page": "Lenses",
+          "text": {
+            "activity_title": "choose lens:"
+          }
+        },
+        {
+          "action": {
+            "type": "list_click",
+            "target": "list",
+            "index": 0
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "1.05 m",
+            "max": "3.37 m",
+            "dof": "2.32 m",
+            "dist": "1.6 m",
+            "hyperfocal": "hyperfocal: 3.03 m ",
+            "distance_text": "Distance: 1.6 m",
+            "focal_text": "Focal: 16 mm",
+            "aperture_text": "Aperture: f/2.8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "seek",
+            "target": "focal_seek",
+            "value": 8
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "1.30 m",
+            "max": "2.08 m",
+            "dof": "0.79 m",
+            "dist": "1.6 m",
+            "hyperfocal": "hyperfocal: 6.81 m ",
+            "distance_text": "Distance: 1.6 m",
+            "focal_text": "Focal: 24 mm",
+            "aperture_text": "Aperture: f/2.8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "seek",
+            "target": "aperture_seek",
+            "value": 9
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "0.97 m",
+            "max": "4.66 m",
+            "dof": "3.69 m",
+            "dist": "1.6 m",
+            "hyperfocal": "hyperfocal: 2.42 m ",
+            "distance_text": "Distance: 1.6 m",
+            "focal_text": "Focal: 24 mm",
+            "aperture_text": "Aperture: f/8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "seek",
+            "target": "distance_seek",
+            "value": 10
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "0.47 m",
+            "max": "0.75 m",
+            "dof": "0.28 m",
+            "dist": "58 cm",
+            "hyperfocal": "hyperfocal: 2.42 m ",
+            "distance_text": "Distance: 58 cm",
+            "focal_text": "Focal: 24 mm",
+            "aperture_text": "Aperture: f/8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "pause"
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "0.47 m",
+            "max": "0.75 m",
+            "dof": "0.28 m",
+            "dist": "58 cm",
+            "hyperfocal": "hyperfocal: 2.42 m ",
+            "distance_text": "Distance: 58 cm",
+            "focal_text": "Focal: 24 mm",
+            "aperture_text": "Aperture: f/8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "restart"
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "0.47 m",
+            "max": "0.75 m",
+            "dof": "0.28 m",
+            "dist": "58 cm",
+            "hyperfocal": "hyperfocal: 2.42 m ",
+            "distance_text": "Distance: 58 cm",
+            "focal_text": "Focal: 24 mm",
+            "aperture_text": "Aperture: f/8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "target": "settings"
+          },
+          "page": "Settings",
+          "text": {
+            "activity_title": "choose camera:"
+          }
+        },
+        {
+          "action": {
+            "type": "list_click",
+            "target": "list",
+            "index": 15
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "0.51 m",
+            "max": "0.68 m",
+            "dof": "0.17 m",
+            "dist": "58 cm",
+            "hyperfocal": "hyperfocal: 3.81 m ",
+            "distance_text": "Distance: 58 cm",
+            "focal_text": "Focal: 24 mm",
+            "aperture_text": "Aperture: f/8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "pause"
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "0.51 m",
+            "max": "0.68 m",
+            "dof": "0.17 m",
+            "dist": "58 cm",
+            "hyperfocal": "hyperfocal: 3.81 m ",
+            "distance_text": "Distance: 58 cm",
+            "focal_text": "Focal: 24 mm",
+            "aperture_text": "Aperture: f/8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "restart"
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "0.51 m",
+            "max": "0.68 m",
+            "dof": "0.17 m",
+            "dist": "58 cm",
+            "hyperfocal": "hyperfocal: 3.81 m ",
+            "distance_text": "Distance: 58 cm",
+            "focal_text": "Focal: 24 mm",
+            "aperture_text": "Aperture: f/8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "prime_lens_persistence_restart",
+      "steps": [
+        {
+          "action": {
+            "type": "start"
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "2.31 m",
+            "max": "2.73 m",
+            "dof": "0.42 m",
+            "dist": "2.5 m",
+            "hyperfocal": "hyperfocal: 29.51 m ",
+            "distance_text": "Distance: 2.5 m",
+            "focal_text": "Focal: 50 mm",
+            "aperture_text": "Aperture: f/2.8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": true,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "click",
+            "target": "lenses"
+          },
+          "page": "Lenses",
+          "text": {
+            "activity_title": "choose lens:"
+          }
+        },
+        {
+          "action": {
+            "type": "list_click",
+            "target": "list",
+            "index": 5
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "1.56 m",
+            "max": "1.86 m",
+            "dof": "0.30 m",
+            "dist": "1.7 m",
+            "hyperfocal": "hyperfocal: 18.90 m ",
+            "distance_text": "Distance: 1.7 m",
+            "focal_text": "Focal: 40 mm",
+            "aperture_text": "Aperture: f/2.8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": false,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "seek",
+            "target": "distance_seek",
+            "value": 30
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "3.31 m",
+            "max": "5.06 m",
+            "dof": "1.76 m",
+            "dist": "4.0 m",
+            "hyperfocal": "hyperfocal: 18.90 m ",
+            "distance_text": "Distance: 4.0 m",
+            "focal_text": "Focal: 40 mm",
+            "aperture_text": "Aperture: f/2.8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": false,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "pause"
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "3.31 m",
+            "max": "5.06 m",
+            "dof": "1.76 m",
+            "dist": "4.0 m",
+            "hyperfocal": "hyperfocal: 18.90 m ",
+            "distance_text": "Distance: 4.0 m",
+            "focal_text": "Focal: 40 mm",
+            "aperture_text": "Aperture: f/2.8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": false,
+            "aperture_seek": true
+          }
+        },
+        {
+          "action": {
+            "type": "restart"
+          },
+          "page": "anDOF",
+          "text": {
+            "settings": "Camera",
+            "lenses": "Lens",
+            "help": "Help",
+            "min": "3.31 m",
+            "max": "5.06 m",
+            "dof": "1.76 m",
+            "dist": "4.0 m",
+            "hyperfocal": "hyperfocal: 18.90 m ",
+            "distance_text": "Distance: 4.0 m",
+            "focal_text": "Focal: 40 mm",
+            "aperture_text": "Aperture: f/2.8 "
+          },
+          "visible": {
+            "distance_seek": true,
+            "focal_seek": false,
+            "aperture_seek": true
+          }
+        }
+      ]
+    }
+  ]
+}

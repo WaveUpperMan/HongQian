@@ -23,7 +23,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 TEXT_TYPES = {'text', 'input', 'button', 'picker'}
-DEVICE_TYPES = {'text': 'Text', 'input': 'TextInput', 'button': 'Button', 'picker': 'Text'}
+LEAF_TYPES = {'text', 'input', 'button', 'picker', 'slider', 'list'}
+DEVICE_TYPES = {'text': 'Text', 'input': 'TextInput', 'button': 'Button', 'picker': 'Text', 'slider': 'Slider', 'list': 'List'}
 ORIGIN_TYPES = ('self_authored_fixture', 'external_release', 'upstream_source_built', 'independent_ai_fixture')
 
 
@@ -146,6 +147,18 @@ def validate_oracle(oracle, ir, expected_apk_sha256):
                 node = action_controls.get(action['target'], {})
                 if node.get('type') != 'picker' or not (node['min'] <= action['value'] <= node['max']):
                     raise ValueError('Oracle select target is not a valid IR picker/range')
+            elif (isinstance(action, dict) and set(action) == {'type', 'target', 'value'}
+                  and action['type'] == 'seek' and isinstance(action['target'], str)
+                  and type(action['value']) is int and action['value'] >= 0):
+                node = action_controls.get(action['target'], {})
+                if node.get('type') != 'slider':
+                    raise ValueError('Oracle seek target is not a valid IR slider')
+            elif (isinstance(action, dict) and set(action) == {'type', 'target', 'index'}
+                  and action['type'] == 'list_click' and isinstance(action['target'], str)
+                  and type(action['index']) is int and action['index'] >= 0):
+                node = action_controls.get(action['target'], {})
+                if node.get('type') != 'list' or 'on_item_click' not in node:
+                    raise ValueError('Oracle list_click target is not a bound IR list')
             elif isinstance(action, dict) and action in ({'type': 'pause'}, {'type': 'restart'}, {'type': 'back'}):
                 pass
             else:
@@ -162,6 +175,12 @@ def validate_oracle(oracle, ir, expected_apk_sha256):
                         or any(not isinstance(key, str) or text_controls.get(key, {}).get('type') not in TEXT_TYPES
                                or type(value) is not bool for key, value in en_map.items())):
                     raise ValueError('Oracle enabled requires known text-widget IDs and bool values')
+            if 'visible' in step:
+                vis_map = step['visible']
+                if (not isinstance(vis_map, dict) or not vis_map
+                        or any(not isinstance(key, str) or text_controls.get(key, {}).get('type') not in LEAF_TYPES
+                               or type(value) is not bool for key, value in vis_map.items())):
+                    raise ValueError('Oracle visible requires known leaf-widget IDs and bool values')
             prev_page = cur_page
     return page_map[None] if not is_multipage else page_map
 
@@ -177,6 +196,10 @@ def actions_for_trace(trace):
             actions.append({'input': action['target'], 'text': action['value']})
         elif t == 'select':
             actions.append({'select': action['target'], 'value': action['value']})
+        elif t == 'seek':
+            actions.append({'seek': action['target'], 'value': action['value']})
+        elif t == 'list_click':
+            actions.append({'list_click': action['target'], 'index': action['index']})
         elif t == 'pause':
             actions.append({'pause': True})
         elif t == 'back':
@@ -202,13 +225,21 @@ def compare_text_snapshots(steps, snapshots):
             obs['expected_enabled'] = exp_en
             obs['observed_enabled'] = act_en
             enabled_mismatch = exp_en != act_en
+        visible_mismatch = False
+        if 'visible' in step:
+            exp_vis = step['visible']
+            act_vis = {key: snapshot.get('visible', {}).get(key) for key in exp_vis}
+            obs['expected_visible'] = exp_vis
+            obs['observed_visible'] = act_vis
+            visible_mismatch = exp_vis != act_vis
         if 'page' in step:
             obs['expected_page'] = step['page']
             obs['observed_page'] = snapshot.get('page')
         observations.append(obs)
-        if expected != actual or enabled_mismatch or ('page' in step and snapshot.get('page') != step['page']):
+        if expected != actual or enabled_mismatch or visible_mismatch or ('page' in step and snapshot.get('page') != step['page']):
             mismatches.append({'step': index, 'expected': expected, 'observed': actual,
                                **({'expected_enabled': step['enabled'], 'observed_enabled': obs['observed_enabled']} if enabled_mismatch else {}),
+                               **({'expected_visible': step['visible'], 'observed_visible': obs['observed_visible']} if visible_mismatch else {}),
                                **({'expected_page': step['page'], 'observed_page': snapshot.get('page')} if 'page' in step else {})})
     if len(steps) != len(snapshots):
         mismatches.append({'error': 'snapshot_count', 'expected': len(steps), 'actual': len(snapshots)})
@@ -334,6 +365,102 @@ def exercise_emulator(project, build, ir, oracle, output, target, ide, image_met
             device.run('shell', 'uitest', 'uiInput', 'click', *point)
             _time.sleep(0.15)
 
+    def _seek_slider(trace_dir, ident, target_val):
+        import time as _time
+        for attempt in range(6):
+            tree, layout = device.dump(trace_dir, f'before-seek-{ident}-{attempt:02d}')
+            driver.guard_input_method_consent(tree, layout)
+            cur_text = driver.find_widget(tree, bundle, ident + '_val', 'Text').get('text', '')
+            cur_val = int(cur_text)
+            if cur_val == target_val:
+                return
+            btn_id = ident + '_inc' if target_val > cur_val else ident + '_dec'
+            steps_count = abs(target_val - cur_val)
+            btn = driver.find_widget(tree, bundle, btn_id, 'Button')
+            point = driver.bounds_center(btn.get('bounds', ''), tree['attributes'].get('bounds', ''))
+            if steps_count == 1:
+                device.run('shell', 'uitest', 'uiInput', 'click', *point)
+            else:
+                remaining = steps_count
+                while remaining > 0:
+                    chunk = min(remaining, 15)
+                    cmd = f'i=0; while [ $i -lt {chunk} ]; do uitest uiInput click {point[0]} {point[1]}; i=$((i+1)); done'
+                    device.run('shell', cmd, timeout=60)
+                    remaining -= chunk
+            _time.sleep(0.25)
+        tree, layout = device.dump(trace_dir, f'after-seek-{ident}')
+        cur_val = int(driver.find_widget(tree, bundle, ident + '_val', 'Text').get('text', ''))
+        if cur_val != target_val:
+            raise ValueError(f'Slider {ident!r} reached {cur_val}, expected {target_val}')
+
+    def _find_visible_widget_optional(tree, expected_bundle, ident):
+        matches = []
+        def visit(node, owner=None, visible=True):
+            attrs = node.get('attributes', {})
+            owner = attrs.get('bundleName') or owner
+            node_vis = visible and attrs.get('visible') not in (False, 'false')
+            if owner == expected_bundle and attrs.get('id') == ident:
+                matches.append((attrs, node_vis and attrs.get('visible') in (True, 'true')))
+            for child in node.get('children', []):
+                visit(child, owner, node_vis)
+        visit(tree)
+        return matches
+
+    def _list_click(trace_dir, ident, index):
+        import time as _time
+        target_id = f'{ident}_item_{index}'
+        prefix = f'{ident}_item_'
+        for attempt in range(28):
+            tree, layout = device.dump(trace_dir, f'before-list-{ident}-{index}-{attempt:02d}')
+            driver.guard_input_method_consent(tree, layout)
+            lst_matches = [attrs for attrs, _ in _find_visible_widget_optional(tree, bundle, ident)]
+            if not lst_matches:
+                raise ValueError(f'List widget {ident!r} not found in layout')
+            m_b = re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', lst_matches[0].get('bounds', ''))
+            if not m_b:
+                raise ValueError(f'Invalid list bounds for {ident!r}')
+            lx1, ly1, lx2, ly2 = map(int, m_b.groups())
+            cx = (lx1 + lx2) // 2
+            top_y = ly1 + int((ly2 - ly1) * 0.25)
+            mid_y = (ly1 + ly2) // 2
+            bot_y = ly1 + int((ly2 - ly1) * 0.75)
+            found = [attrs for attrs, vis in _find_visible_widget_optional(tree, bundle, target_id) if vis]
+            if found:
+                item_bounds = found[0].get('bounds', '')
+                orig_bounds = found[0].get('origBounds', '')
+                m_i = re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', item_bounds)
+                if m_i:
+                    _, iy1, _, iy2 = map(int, m_i.groups())
+                    unclipped = (iy1 >= ly1 and iy2 <= ly2 and (iy2 - iy1) >= 40
+                                 and (not orig_bounds or orig_bounds == item_bounds))
+                    if unclipped:
+                        point = driver.bounds_center(item_bounds, tree['attributes'].get('bounds', ''))
+                        device.run('shell', 'uitest', 'uiInput', 'click', *point)
+                        _time.sleep(0.25)
+                        return
+                    if iy1 < ly1 or iy2 <= mid_y:
+                        device.run('shell', 'uitest', 'uiInput', 'swipe', cx, top_y, cx, mid_y, 500)
+                    else:
+                        device.run('shell', 'uitest', 'uiInput', 'swipe', cx, bot_y, cx, mid_y, 500)
+                    _time.sleep(0.35)
+                    continue
+            vis_indices = []
+            def collect_idx(node, owner=None):
+                attrs = node.get('attributes', {})
+                owner = attrs.get('bundleName') or owner
+                nid = attrs.get('id', '')
+                if owner == bundle and nid.startswith(prefix) and nid[len(prefix):].isdigit():
+                    vis_indices.append(int(nid[len(prefix):]))
+                for ch in node.get('children', []):
+                    collect_idx(ch, owner)
+            collect_idx(tree)
+            if vis_indices and min(vis_indices) > index:
+                device.run('shell', 'uitest', 'uiInput', 'swipe', cx, top_y, cx, bot_y, 600)
+            else:
+                device.run('shell', 'uitest', 'uiInput', 'swipe', cx, bot_y, cx, top_y, 600)
+            _time.sleep(0.35)
+        raise ValueError(f'List item {target_id!r} could not be scrolled into view')
+
     def _pause_to_background(trace_dir, step_label):
         import time as _time
         # KEYCODE_HOME = 1 per SDK @ohos.multimodalInput.keyCode.d.ts
@@ -395,6 +522,10 @@ def exercise_emulator(project, build, ir, oracle, output, target, ide, image_met
                             transport.fill_utf8_file(device, driver, trace_dir, bundle, action['target'], value)
                     elif action['type'] == 'select':
                         _select_picker(trace_dir, prev_controls, action['target'], action['value'])
+                    elif action['type'] == 'seek':
+                        _seek_slider(trace_dir, action['target'], action['value'])
+                    elif action['type'] == 'list_click':
+                        _list_click(trace_dir, action['target'], action['index'])
                     elif action['type'] == 'pause':
                         observed = _pause_to_background(trace_dir, f'step-{step_index:03d}')
                         replay['steps'].append({'step': step_index, 'action': action, **observed})
@@ -407,8 +538,9 @@ def exercise_emulator(project, build, ir, oracle, output, target, ide, image_met
                         device.run('shell', 'aa', 'force-stop', bundle, expected='force stop process successfully.')
                         device.run('shell', 'aa', 'start', '-a', ability, '-b', bundle, expected='start ability successfully.')
                     expected = {ident: (DEVICE_TYPES[step_controls[ident]['type']], value) for ident, value in step['text'].items()}
-                    if 'enabled' in step:
-                        expected_en = step['enabled']
+                    if 'enabled' in step or 'visible' in step:
+                        expected_en = step.get('enabled')
+                        expected_vis = step.get('visible')
                         import time as _time
                         deadline, last_err = _time.monotonic() + 10.0, None
                         observed = None
@@ -418,16 +550,28 @@ def exercise_emulator(project, build, ir, oracle, output, target, ide, image_met
                             try:
                                 obs_txt = {ident: driver.find_widget(tree, bundle, ident, typ).get('text', '')
                                            for ident, (typ, _) in expected.items()}
-                                obs_en = {ident: driver.find_widget(tree, bundle, ident, DEVICE_TYPES[step_controls[ident]['type']]).get('enabled') in (True, 'true')
-                                          for ident in expected_en}
                                 wanted_txt = {ident: value for ident, (_, value) in expected.items()}
                                 if obs_txt != wanted_txt:
                                     raise ValueError(f'UI mismatch: expected {wanted_txt!r}, observed {obs_txt!r}')
-                                if obs_en != expected_en:
-                                    raise ValueError(f'UI enabled mismatch: expected {expected_en!r}, observed {obs_en!r}')
+                                extra = {}
+                                if expected_en is not None:
+                                    obs_en = {ident: driver.find_widget(tree, bundle, ident, DEVICE_TYPES[step_controls[ident]['type']]).get('enabled') in (True, 'true')
+                                              for ident in expected_en}
+                                    if obs_en != expected_en:
+                                        raise ValueError(f'UI enabled mismatch: expected {expected_en!r}, observed {obs_en!r}')
+                                    extra['expected_enabled'] = expected_en
+                                    extra['observed_enabled'] = obs_en
+                                if expected_vis is not None:
+                                    obs_vis = {}
+                                    for ident in expected_vis:
+                                        matches = _find_visible_widget_optional(tree, bundle, ident)
+                                        obs_vis[ident] = any(vis for _, vis in matches)
+                                    if obs_vis != expected_vis:
+                                        raise ValueError(f'UI visible mismatch: expected {expected_vis!r}, observed {obs_vis!r}')
+                                    extra['expected_visible'] = expected_vis
+                                    extra['observed_visible'] = obs_vis
                                 observed = {'label': f'step-{step_index:03d}', 'expected': wanted_txt, 'observed': obs_txt,
-                                            'expected_enabled': expected_en, 'observed_enabled': obs_en,
-                                            'layout': str(path), 'screenshot': device.capture(trace_dir, f'step-{step_index:03d}')}
+                                            **extra, 'layout': str(path), 'screenshot': device.capture(trace_dir, f'step-{step_index:03d}')}
                                 break
                             except ValueError as exc:
                                 last_err = exc

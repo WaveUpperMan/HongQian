@@ -18,4 +18,4 @@
 原始日志中的绝对路径保持原样，索引给出本地查看位置。比赛最终归档前需补齐
 队员人工验收、真实设备及答辩材料；当前原型的验收边界见验证记录。
 
-最新里程碑见[12月2日工作日志](2026-12-02/work-log.md)、[本地存储证据索引](2026-12-02/evidence-index.json)、[多页面证据索引](2026-12-02/multipage-evidence-index.json)、[Rule of Three 1.0.1 证据索引](2026-12-02/rdt-evidence-index.json)与[12月2日操作台证据索引](2026-12-02/workbench-evidence-index.json)。此前 11月11日操作台里程碑见[操作台工作日志](2026-11-11/work-log.md)和[操作台证据索引](2026-11-11/workbench-evidence-index.json)；Power Calculator 44 组 / 264 界面状态的行为对照见[11月6日真实 APK 案例](2026-11-06/work-log.md)和[设备证据索引](2026-11-06/evidence-index.json)。
+最新里程碑见[12月3日外部多页面工作日志](2026-12-03/work-log.md)与[anDOF 1.3 多页面证据索引](2026-12-03/ext4-multipage-evidence-index.json)；此前 12月2日里程碑见[12月2日工作日志](2026-12-02/work-log.md)、[本地存储证据索引](2026-12-02/evidence-index.json)、[多页面证据索引](2026-12-02/multipage-evidence-index.json)、[Rule of Three 1.0.1 证据索引](2026-12-02/rdt-evidence-index.json)与[12月2日操作台证据索引](2026-12-02/workbench-evidence-index.json)。此前 11月11日操作台里程碑见[操作台工作日志](2026-11-11/work-log.md)和[操作台证据索引](2026-11-11/workbench-evidence-index.json)；Power Calculator 44 组 / 264 界面状态的行为对照见[11月6日真实 APK 案例](2026-11-06/work-log.md)和[设备证据索引](2026-11-06/evidence-index.json)。
