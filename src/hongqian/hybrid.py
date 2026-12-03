@@ -24,6 +24,24 @@ from typing import Any
 from .codegen import generate_project
 from .frontend import analyze_apk
 from .inspection import inspect_apk, render_inspection
+from .ndk_bridge import (
+    render_bionic_shim_cpp,
+    render_bionic_shim_h,
+    render_cmake_lists,
+    render_entry_build_profile,
+    render_entry_oh_package,
+    render_napi_types_dts,
+    render_napi_types_oh_package,
+    render_native_bridge_cpp,
+    render_ohaudio_engine_cpp,
+    render_ohaudio_engine_h,
+)
+from .runtime_contracts import (
+    analyze_runtime_contracts,
+    render_background_contract_ets,
+    render_ipc_contract_ets,
+    render_runtime_contracts_markdown,
+)
 
 # Android permission -> (HarmonyOS permission or None, grant_type, note)
 # Only normal system_grant permissions are emitted into module.json5 by default
@@ -221,6 +239,21 @@ def _render_ndk_plan(package: str, elf_summary: dict[str, Any]) -> str:
     ]
     for jni in elf_summary.get("jni_exports_sample", [])[:30]:
         lines.append(f"| `{jni['java_class']}` | `{jni['java_method']}` | `{jni['symbol']}` |")
+    abi_hits = elf_summary.get("abi_symbol_hits", [])
+    if abi_hits:
+        lines += [
+            "",
+            f"## ELF `.dynsym` Undefined ABI Symbols (`{elf_summary.get('abi_symbol_hits_total', len(abi_hits))}` unique)",
+            "",
+            "| Category | Imported Symbol | HarmonyOS Target | Shim Status | Libraries |",
+            "|---|---|---|---|---|",
+        ]
+        for hit in abi_hits[:45]:
+            libs = ", ".join(hit.get("libraries", [])[:3])
+            lines.append(
+                f"| `{hit['category']}` | `{hit['symbol']}` | {hit['harmony_target']} | "
+                f"`{hit['shim_capability']}` | {libs} |"
+            )
     lines.append("")
     return "\n".join(lines)
 
@@ -229,11 +262,14 @@ def _render_audit_data_ets(
     manifest: dict[str, Any],
     dex_summary: dict[str, Any],
     elf_summary: dict[str, Any],
+    contracts_report: dict[str, Any],
     routes: list[dict[str, Any]],
     audit_perms: list[dict[str, Any]],
+    *,
+    has_native_bridge: bool,
 ) -> str:
     lines = [
-        "// Auto-generated Hybrid Scaffold audit data (strict ArkTS, no any/unknown).",
+        "// Auto-generated Hybrid Scaffold & OS Runtime Contract audit data (strict ArkTS, no any/unknown).",
         "export interface HqRouteItem {",
         "  id: string;",
         "  url: string;",
@@ -248,11 +284,12 @@ def _render_audit_data_ets(
         "  level: string;",
         "}",
         "",
+        f"export const HQ_HAS_NATIVE_BRIDGE: boolean = {'true' if has_native_bridge else 'false'};",
         f"export const HQ_APP_PKG: string = {_ts_str(manifest.get('package', 'unknown'))};",
         f"export const HQ_APP_VER: string = {_ts_str(str(manifest.get('version_name') or '') + ' (' + str(manifest.get('version_code') or '') + ')')};",
         f"export const HQ_SDK_INFO: string = {_ts_str('minSdk=' + str(manifest.get('min_sdk')) + ' targetSdk=' + str(manifest.get('target_sdk')) + ' GLES=' + str(manifest.get('gl_es_version') or 'none'))};",
         f"export const HQ_DEX_INFO: string = {_ts_str(str(dex_summary.get('dex_count', 0)) + ' DEX / ' + str(dex_summary.get('total_defined_classes', 0)) + ' classes (app ' + str(dex_summary.get('application_classes', 0)) + ', libs ' + str(dex_summary.get('library_classes', 0)) + ')')};",
-        f"export const HQ_NATIVE_INFO: string = {_ts_str(str(elf_summary.get('total_so_files', 0)) + ' .so / ' + str(elf_summary.get('total_jni_exports', 0)) + ' JNI hooks / ' + (', '.join(elf_summary.get('detected_native_engines', [])) or 'none'))};",
+        f"export const HQ_NATIVE_INFO: string = {_ts_str(str(elf_summary.get('total_so_files', 0)) + ' .so / ' + str(elf_summary.get('total_jni_exports', 0)) + ' JNI / ' + str(elf_summary.get('abi_symbol_hits_total', 0)) + ' ABI symbols / ' + (', '.join(elf_summary.get('detected_native_engines', [])) or 'none'))};",
         f"export const HQ_COMP_INFO: string = {_ts_str(str(len(manifest.get('activities', []))) + ' Activities, ' + str(len(manifest.get('services', []))) + ' Services, ' + str(len(manifest.get('receivers', []))) + ' Receivers, ' + str(len(manifest.get('providers', []))) + ' Providers')};",
         "",
         "export const HQ_ROUTES: HqRouteItem[] = [",
@@ -275,6 +312,15 @@ def _render_audit_data_ets(
             + ", level: " + _ts_str(p["grant_type"])
             + " },"
         )
+    lines += ["];", "", "export const HQ_CONTRACTS: HqPairItem[] = ["]
+    for c in contracts_report.get("contracts", []):
+        sigs = "; ".join(c.get("detected_signals", [])[:2])
+        lines.append(
+            "  { title: " + _ts_str(f"{c['title_zh']} ({c['title']})")
+            + ", detail: " + _ts_str(f"{sigs} | -> {c['harmony_replacement']}")
+            + ", level: " + _ts_str(c["severity"])
+            + " },"
+        )
     lines += ["];", "", "export const HQ_APIS: HqPairItem[] = ["]
     for api in dex_summary.get("api_surface", [])[:30]:
         lines.append(
@@ -291,14 +337,191 @@ def _render_audit_data_ets(
             + ", level: " + _ts_str(dep["porting_level"])
             + " },"
         )
+    lines += ["];", "", "export const HQ_ABI_SYMBOLS: HqPairItem[] = ["]
+    for hit in elf_summary.get("abi_symbol_hits", [])[:35]:
+        libs = ", ".join(hit.get("libraries", [])[:2])
+        lines.append(
+            "  { title: " + _ts_str(f"{hit['symbol']} ({libs})")
+            + ", detail: " + _ts_str(f"{hit['harmony_target']} — {hit['note']}")
+            + ", level: " + _ts_str(f"{hit['category']} / {hit['shim_capability']}")
+            + " },"
+        )
     lines += ["];", ""]
     return "\n".join(lines)
 
 
+def _render_native_bridge_page_ets() -> str:
+    return """// Auto-generated HarmonyOS Native Zero-IPC Bridge & Latency Probe Page.
+// Executes real compiled C++17 NDK (libhq_native_bridge.so):
+//   - OH_NativeXComponent + EGL 1.4 + OpenGL ES 3.0 direct surface rendering
+//   - Direct C++ native touch/mouse dispatch (zero container IPC)
+//   - OHAudio AUDIOSTREAM_LATENCY_MODE_FAST lock-free PCM ping
+//   - Compiled Bionic -> musl / HarmonyOS NDK ABI shim telemetry
+import hqNative, { NativeMetricsSnapshot } from 'libhq_native_bridge.so';
+
+@Entry
+@Component
+struct NativeBridge {
+  @State private metrics: NativeMetricsSnapshot = hqNative.getNativeMetrics();
+  @State private statusMsg: string = 'Tap or drag the GLES 3.0 XComponent surface below to measure direct C++ latency';
+  private timerId: number = -1;
+
+  private refresh(): void {
+    this.metrics = hqNative.getNativeMetrics();
+  }
+
+  aboutToAppear(): void {
+    this.refresh();
+    this.timerId = setInterval(() => {
+      this.refresh();
+    }, 350);
+  }
+
+  aboutToDisappear(): void {
+    if (this.timerId !== -1) {
+      clearInterval(this.timerId);
+      this.timerId = -1;
+    }
+  }
+
+  private fmtMs(us: number): string {
+    return (us / 1000).toFixed(2) + ' ms (' + String(us) + ' us)';
+  }
+
+  build() {
+    Column({ space: 10 }) {
+      Row({ space: 8 }) {
+        Button('< Back')
+          .id('btn_back_native')
+          .height(34)
+          .fontSize(12)
+          .onClick(() => {
+            this.getUIContext().getRouter().back();
+          })
+        Text('Native Zero-IPC NDK Bridge')
+          .id('native_bridge_title')
+          .fontSize(17)
+          .fontWeight(FontWeight.Bold)
+          .layoutWeight(1)
+      }.width('100%')
+
+      Text('Compiled C++17 libhq_native_bridge.so | OH_NativeXComponent + GLES3 + OHAudio FAST')
+        .id('native_bridge_subtitle')
+        .fontSize(11)
+        .fontColor('#0f766e')
+        .width('100%')
+
+      XComponent({
+        id: 'hq_native_xcomponent',
+        type: XComponentType.SURFACE,
+        libraryname: 'hq_native_bridge'
+      })
+        .id('native_xcomponent_surface')
+        .width('100%')
+        .height(185)
+        .borderRadius(12)
+
+      Row({ space: 8 }) {
+        Button('OHAudio FAST Ping')
+          .id('btn_audio_ping')
+          .layoutWeight(1)
+          .height(38)
+          .fontSize(12)
+          .backgroundColor('#0f766e')
+          .onClick(() => {
+            hqNative.triggerAudioPing(880);
+            this.statusMsg = 'Dispatched lock-free 880 Hz OHAudio FAST ping via NAPI';
+            this.refresh();
+          })
+        Button('Refresh')
+          .id('btn_refresh_metrics')
+          .height(38)
+          .fontSize(12)
+          .onClick(() => {
+            this.refresh();
+          })
+        Button('Reset')
+          .id('btn_reset_metrics')
+          .height(38)
+          .fontSize(12)
+          .backgroundColor('#475569')
+          .onClick(() => {
+            hqNative.resetNativeMetrics();
+            this.statusMsg = 'Latency histogram reset';
+            this.refresh();
+          })
+      }.width('100%')
+
+      Text(this.statusMsg)
+        .id('native_status_msg')
+        .fontSize(11)
+        .fontColor('#334155')
+        .width('100%')
+
+      Scroll() {
+        Column({ space: 8 }) {
+          Column({ space: 4 }) {
+            Text('Runtime ABI & Compiled Shim Proof').fontSize(13).fontWeight(FontWeight.Medium).width('100%')
+            Text('ABI Arch: ' + this.metrics.abiArch + ' | Native TID: ' + String(this.metrics.nativeTid))
+              .id('metric_abi')
+              .fontSize(12)
+              .width('100%')
+            Text('GLES Renderer: ' + this.metrics.glRenderer)
+              .id('metric_gl_renderer')
+              .fontSize(12)
+              .fontColor('#0f766e')
+              .width('100%')
+            Text('Surface: ' + (this.metrics.surfaceReady ? 'READY' : 'INIT') + ' (' + String(this.metrics.surfaceWidth) + 'x' + String(this.metrics.surfaceHeight) + ') | EGL: ' + (this.metrics.eglReady ? 'ACTIVE' : 'FALLBACK') + ' | Frames: ' + String(this.metrics.frameCount))
+              .id('metric_surface')
+              .fontSize(12)
+              .width('100%')
+            Text('Bionic/NDK Shim: ' + String(this.metrics.compiledShimAdapters) + ' compiled C++ adapters | ' + String(this.metrics.detectedAbiSymbols) + ' ELF .dynsym ABI symbols audited')
+              .id('metric_shim')
+              .fontSize(12)
+              .width('100%')
+          }.width('100%').padding(10).backgroundColor('#f0fdf4').borderRadius(8)
+
+          Column({ space: 4 }) {
+            Text('Zero-IPC Touch -> GLES 3.0 Render Latency').fontSize(13).fontWeight(FontWeight.Medium).width('100%')
+            Text('Direct Native Touches: ' + String(this.metrics.touchCount))
+              .id('metric_touch_count')
+              .fontSize(12)
+              .fontWeight(FontWeight.Bold)
+              .width('100%')
+            Text('Last: ' + this.fmtMs(this.metrics.lastTouchToRenderUs) + ' | P50: ' + this.fmtMs(this.metrics.p50TouchToRenderUs))
+              .id('metric_touch_p50')
+              .fontSize(12)
+              .width('100%')
+            Text('P95: ' + this.fmtMs(this.metrics.p95TouchToRenderUs) + ' | Max: ' + this.fmtMs(this.metrics.maxTouchToRenderUs))
+              .id('metric_touch_p95')
+              .fontSize(12)
+              .width('100%')
+          }.width('100%').padding(10).backgroundColor('#eff6ff').borderRadius(8)
+
+          Column({ space: 4 }) {
+            Text('OHAudio Low-Latency Engine (libohaudio.so)').fontSize(13).fontWeight(FontWeight.Medium).width('100%')
+            Text('Stream: ' + (this.metrics.audioActive ? 'RUNNING (48kHz S16LE)' : 'IDLE') + ' | Mode: ' + (this.metrics.audioFastPath ? 'FAST' : 'NORMAL (requested FAST)'))
+              .id('metric_audio_state')
+              .fontSize(12)
+              .width('100%')
+            Text('PCM Callbacks: ' + String(this.metrics.audioCallbackCount) + ' | Last Ping Dispatch: ' + this.fmtMs(this.metrics.audioLatencyUs))
+              .id('metric_audio_latency')
+              .fontSize(12)
+              .width('100%')
+          }.width('100%').padding(10).backgroundColor('#fefce8').borderRadius(8)
+        }.width('100%')
+      }.layoutWeight(1).width('100%')
+    }.padding(16).width('100%').height('100%')
+  }
+}
+"""
+
+
 def _render_index_ets() -> str:
-    return """// Generated by HongQian Hybrid Scaffold Engine.
-// Explicitly a layered scaffold; NOT functional equivalence verification.
+    return """// Generated by HongQian Hybrid Scaffold & OS Runtime Contract Engine.
+// Explicitly a layered scaffold + real compiled NDK low-latency bridge; NOT functional equivalence.
 import {
+  HQ_HAS_NATIVE_BRIDGE,
   HQ_APP_PKG,
   HQ_APP_VER,
   HQ_SDK_INFO,
@@ -307,11 +530,15 @@ import {
   HQ_COMP_INFO,
   HQ_ROUTES,
   HQ_PERMS,
+  HQ_CONTRACTS,
   HQ_APIS,
   HQ_NDK,
+  HQ_ABI_SYMBOLS,
   HqRouteItem,
   HqPairItem,
 } from './HqAuditData';
+import { describeBackgroundMigrationCount, HQ_BG_CONTRACT_SUMMARY } from '../contracts/BackgroundContractBridge';
+import { HQ_IPC_MAPPINGS } from '../contracts/IpcWantContractBridge';
 
 @Entry
 @Component
@@ -319,39 +546,66 @@ struct Index {
   @State private tab: number = 0;
 
   build() {
-    Column({ space: 10 }) {
-      Text('HongQian Hybrid Migration Scaffold').id('hq_title').fontSize(20).fontWeight(FontWeight.Bold)
-      Text(HQ_APP_PKG + ' ' + HQ_APP_VER).id('hq_pkg').fontSize(14).fontColor('#334155')
-      Text('Mode: hybrid_scaffold (strict equivalence NOT verified)').id('hq_scope').fontSize(12).fontColor('#b45309')
+    Column({ space: 8 }) {
+      Text('HongQian OS Contract & NDK Bridge').id('hq_title').fontSize(19).fontWeight(FontWeight.Bold)
+      Text(HQ_APP_PKG + ' ' + HQ_APP_VER).id('hq_pkg').fontSize(13).fontColor('#334155')
+      Text('Mode: hybrid_scaffold (strict equivalence NOT verified)').id('hq_scope').fontSize(11).fontColor('#b45309')
 
-      Row({ space: 6 }) {
-        Button('Overview').id('tab_overview').layoutWeight(1).height(36).onClick(() => { this.tab = 0; })
-        Button('Routes').id('tab_routes').layoutWeight(1).height(36).onClick(() => { this.tab = 1; })
-        Button('APIs').id('tab_apis').layoutWeight(1).height(36).onClick(() => { this.tab = 2; })
-        Button('NDK').id('tab_ndk').layoutWeight(1).height(36).onClick(() => { this.tab = 3; })
+      if (HQ_HAS_NATIVE_BRIDGE) {
+        Button('Open Native C++ XComponent + OHAudio Probe')
+          .id('btn_open_native')
+          .width('100%')
+          .height(40)
+          .fontSize(13)
+          .backgroundColor('#0f766e')
+          .onClick(() => {
+            this.getUIContext().getRouter().pushUrl({ url: 'pages/NativeBridge' });
+          })
+      }
+
+      Row({ space: 4 }) {
+        Button('Overview').id('tab_overview').layoutWeight(1).height(34).fontSize(11).padding(2).onClick(() => { this.tab = 0; })
+        Button('Contracts').id('tab_contracts').layoutWeight(1).height(34).fontSize(11).padding(2).onClick(() => { this.tab = 4; })
+        Button('Routes').id('tab_routes').layoutWeight(1).height(34).fontSize(11).padding(2).onClick(() => { this.tab = 1; })
+        Button('APIs').id('tab_apis').layoutWeight(1).height(34).fontSize(11).padding(2).onClick(() => { this.tab = 2; })
+        Button('NDK').id('tab_ndk').layoutWeight(1).height(34).fontSize(11).padding(2).onClick(() => { this.tab = 3; })
       }.width('100%')
 
       Scroll() {
         Column({ space: 8 }) {
           if (this.tab === 0) {
-            Text('SDK: ' + HQ_SDK_INFO).id('info_sdk').fontSize(13).width('100%')
-            Text('Components: ' + HQ_COMP_INFO).id('info_comp').fontSize(13).width('100%')
-            Text('DEX: ' + HQ_DEX_INFO).id('info_dex').fontSize(13).width('100%')
-            Text('Native ELF: ' + HQ_NATIVE_INFO).id('info_ndk').fontSize(13).width('100%')
-            Text('Mapped Permissions (' + String(HQ_PERMS.length) + ')').fontSize(15).fontWeight(FontWeight.Medium).width('100%')
+            Text('SDK: ' + HQ_SDK_INFO).id('info_sdk').fontSize(12).width('100%')
+            Text('Components: ' + HQ_COMP_INFO).id('info_comp').fontSize(12).width('100%')
+            Text('DEX: ' + HQ_DEX_INFO).id('info_dex').fontSize(12).width('100%')
+            Text('Native ELF: ' + HQ_NATIVE_INFO).id('info_ndk').fontSize(12).width('100%')
+            Text('OS Contracts: ' + describeBackgroundMigrationCount() + ' | IPC mappings: ' + String(HQ_IPC_MAPPINGS.length))
+              .id('info_contracts')
+              .fontSize(12)
+              .fontColor('#0f766e')
+              .width('100%')
+            Text('Mapped Permissions (' + String(HQ_PERMS.length) + ')').fontSize(14).fontWeight(FontWeight.Medium).width('100%')
             ForEach(HQ_PERMS, (item: HqPairItem, idx: number) => {
               Column({ space: 2 }) {
                 Text(item.title + ' [' + item.level + ']').fontSize(12).fontWeight(FontWeight.Medium).width('100%')
                 Text(item.detail).fontSize(11).fontColor('#475569').width('100%')
               }.width('100%').padding(8).backgroundColor('#f1f5f9').borderRadius(8)
             }, (item: HqPairItem, idx: number) => 'p_' + String(idx) + '_' + item.title)
+          } else if (this.tab === 4) {
+            Text('OS Runtime Contract Divergences (' + String(HQ_CONTRACTS.length) + ')').id('contracts_header').fontSize(14).fontWeight(FontWeight.Medium).width('100%')
+            Text(HQ_BG_CONTRACT_SUMMARY).fontSize(11).fontColor('#b45309').width('100%')
+            ForEach(HQ_CONTRACTS, (item: HqPairItem, idx: number) => {
+              Column({ space: 2 }) {
+                Text(item.title + ' [' + item.level + ']').fontSize(12).fontWeight(FontWeight.Medium).width('100%')
+                Text(item.detail).fontSize(11).fontColor('#334155').width('100%')
+              }.width('100%').padding(8).backgroundColor('#fff7ed').borderRadius(8)
+            }, (item: HqPairItem, idx: number) => 'c_' + String(idx) + '_' + item.title)
           } else if (this.tab === 1) {
-            Text('Migrated Activity Routes (' + String(HQ_ROUTES.length) + ')').fontSize(15).fontWeight(FontWeight.Medium).width('100%')
+            Text('Migrated Activity Routes (' + String(HQ_ROUTES.length) + ')').fontSize(14).fontWeight(FontWeight.Medium).width('100%')
             ForEach(HQ_ROUTES, (item: HqRouteItem, idx: number) => {
               Button((item.isLauncher ? '[Entry] ' : '') + item.id + ' (' + item.launchMode + ')')
                 .id('route_' + item.id)
                 .width('100%')
-                .height(42)
+                .height(40)
                 .onClick(() => {
                   if (!item.isLauncher) {
                     this.getUIContext().getRouter().pushUrl({ url: item.url });
@@ -359,7 +613,7 @@ struct Index {
                 })
             }, (item: HqRouteItem, idx: number) => 'r_' + String(idx) + '_' + item.id)
           } else if (this.tab === 2) {
-            Text('Android -> HarmonyOS Kit API Surface').fontSize(15).fontWeight(FontWeight.Medium).width('100%')
+            Text('Android -> HarmonyOS Kit API Surface').fontSize(14).fontWeight(FontWeight.Medium).width('100%')
             ForEach(HQ_APIS, (item: HqPairItem, idx: number) => {
               Column({ space: 2 }) {
                 Text(item.title + ' [' + item.level + ']').fontSize(12).fontWeight(FontWeight.Medium).width('100%')
@@ -367,17 +621,31 @@ struct Index {
               }.width('100%').padding(8).backgroundColor('#f8fafc').borderRadius(8)
             }, (item: HqPairItem, idx: number) => 'a_' + String(idx) + '_' + item.title)
           } else {
-            Text('ELF DT_NEEDED -> HarmonyOS NDK Matrix').fontSize(15).fontWeight(FontWeight.Medium).width('100%')
+            Text('ELF DT_NEEDED -> HarmonyOS NDK Matrix').fontSize(14).fontWeight(FontWeight.Medium).width('100%')
             ForEach(HQ_NDK, (item: HqPairItem, idx: number) => {
               Column({ space: 2 }) {
                 Text(item.title + ' [' + item.level + ']').fontSize(12).fontWeight(FontWeight.Medium).width('100%')
                 Text('-> ' + item.detail).fontSize(11).fontColor('#1d4ed8').width('100%')
               }.width('100%').padding(8).backgroundColor('#eff6ff').borderRadius(8)
             }, (item: HqPairItem, idx: number) => 'n_' + String(idx) + '_' + item.title)
+
+            if (HQ_ABI_SYMBOLS.length > 0) {
+              Text('ELF .dynsym Undefined Bionic/NDK Symbols (' + String(HQ_ABI_SYMBOLS.length) + ' shown)')
+                .id('abi_symbols_header')
+                .fontSize(14)
+                .fontWeight(FontWeight.Medium)
+                .width('100%')
+              ForEach(HQ_ABI_SYMBOLS, (item: HqPairItem, idx: number) => {
+                Column({ space: 2 }) {
+                  Text(item.title + ' [' + item.level + ']').fontSize(11).fontWeight(FontWeight.Medium).width('100%')
+                  Text('-> ' + item.detail).fontSize(10).fontColor('#0f766e').width('100%')
+                }.width('100%').padding(8).backgroundColor('#f0fdf4').borderRadius(8)
+              }, (item: HqPairItem, idx: number) => 's_' + String(idx) + '_' + item.title)
+            }
           }
         }.width('100%')
       }.layoutWeight(1).width('100%')
-    }.padding(20).width('100%').height('100%')
+    }.padding(16).width('100%').height('100%')
   }
 }
 """
@@ -521,6 +789,10 @@ def convert_hybrid(
                 secondary_files[f"entry/src/main/ets/{url}.ets"] = _render_secondary_page_ets(entry)
 
     module_perms, audit_perms = _map_permissions(manifest.get("permissions", []))
+    contracts_report = analyze_runtime_contracts(manifest, dex_summary, elf_summary, audit_perms)
+    enable_native = elf_summary.get("total_so_files", 0) > 0
+    if enable_native:
+        main_pages.append("pages/NativeBridge")
 
     def write(path: str, data: Any) -> None:
         p = harmony / path
@@ -585,8 +857,8 @@ def convert_hybrid(
     )
     write("hvigorfile.ts", "import { appTasks } from '@ohos/hvigor-ohos-plugin';\nexport default { system: appTasks, plugins: [] };\n")
     write("entry/hvigorfile.ts", "import { hapTasks } from '@ohos/hvigor-ohos-plugin';\nexport default { system: hapTasks, plugins: [] };\n")
-    write("entry/build-profile.json5", {"apiType": "stageMode", "buildOption": {}, "targets": [{"name": "default"}]})
-    write("entry/oh-package.json5", {"name": "entry", "version": "0.1.0", "description": "Hybrid scaffold entry", "dependencies": {}})
+    write("entry/build-profile.json5", render_entry_build_profile(enable_native=enable_native))
+    write("entry/oh-package.json5", render_entry_oh_package(enable_native=enable_native))
 
     module_obj: dict[str, Any] = {
         "name": "entry",
@@ -638,31 +910,73 @@ def convert_hybrid(
             "}\n"
         ),
     )
-    write("entry/src/main/ets/pages/HqAuditData.ets", _render_audit_data_ets(manifest, dex_summary, elf_summary, routes, audit_perms))
+    write(
+        "entry/src/main/ets/contracts/BackgroundContractBridge.ets",
+        render_background_contract_ets(manifest, contracts_report),
+    )
+    write(
+        "entry/src/main/ets/contracts/IpcWantContractBridge.ets",
+        render_ipc_contract_ets(manifest, contracts_report),
+    )
+    write(
+        "entry/src/main/ets/pages/HqAuditData.ets",
+        _render_audit_data_ets(
+            manifest,
+            dex_summary,
+            elf_summary,
+            contracts_report,
+            routes,
+            audit_perms,
+            has_native_bridge=enable_native,
+        ),
+    )
     write("entry/src/main/ets/pages/Index.ets", _render_index_ets())
+    if enable_native:
+        write("entry/src/main/ets/pages/NativeBridge.ets", _render_native_bridge_page_ets())
     for rel, code in secondary_files.items():
         write(rel, code)
 
     ndk_files_generated: list[str] = []
-    if elf_summary.get("total_so_files", 0) > 0:
-        write("entry/src/main/cpp/CMakeLists.txt", _render_cmake(manifest.get("package", "unknown"), elf_summary))
-        write("entry/src/main/cpp/hq_ndk_bridge_stub.cpp", _render_cpp_stub(manifest.get("package", "unknown"), elf_summary))
-        write("entry/src/main/cpp/NDK_PORTING_PLAN.md", _render_ndk_plan(manifest.get("package", "unknown"), elf_summary))
+    if enable_native:
+        pkg_name = manifest.get("package", "unknown")
+        write("entry/src/main/cpp/CMakeLists.txt", render_cmake_lists(pkg_name, elf_summary))
+        write("entry/src/main/cpp/hq_native_bridge.cpp", render_native_bridge_cpp(pkg_name))
+        write("entry/src/main/cpp/hq_ohaudio_engine.h", render_ohaudio_engine_h())
+        write("entry/src/main/cpp/hq_ohaudio_engine.cpp", render_ohaudio_engine_cpp())
+        write("entry/src/main/cpp/hq_bionic_shim.h", render_bionic_shim_h())
+        write("entry/src/main/cpp/hq_bionic_shim.cpp", render_bionic_shim_cpp(pkg_name, elf_summary))
+        write("entry/src/main/cpp/hq_ndk_bridge_stub.cpp", _render_cpp_stub(pkg_name, elf_summary))
+        write("entry/src/main/cpp/types/libhq_native_bridge/index.d.ts", render_napi_types_dts())
+        write("entry/src/main/cpp/types/libhq_native_bridge/oh-package.json5", render_napi_types_oh_package())
+        write("entry/src/main/cpp/NDK_PORTING_PLAN.md", _render_ndk_plan(pkg_name, elf_summary))
         ndk_files_generated = [
             "entry/src/main/cpp/CMakeLists.txt",
+            "entry/src/main/cpp/hq_native_bridge.cpp",
+            "entry/src/main/cpp/hq_ohaudio_engine.h",
+            "entry/src/main/cpp/hq_ohaudio_engine.cpp",
+            "entry/src/main/cpp/hq_bionic_shim.h",
+            "entry/src/main/cpp/hq_bionic_shim.cpp",
             "entry/src/main/cpp/hq_ndk_bridge_stub.cpp",
+            "entry/src/main/cpp/types/libhq_native_bridge/index.d.ts",
+            "entry/src/main/cpp/types/libhq_native_bridge/oh-package.json5",
             "entry/src/main/cpp/NDK_PORTING_PLAN.md",
         ]
 
+    contracts_md = render_runtime_contracts_markdown(contracts_report)
+    write("runtime-contracts.json", contracts_report)
+    write("RUNTIME_CONTRACTS.md", contracts_md)
+
     audit_payload = {
-        "schema_version": "0.2",
+        "schema_version": "0.3",
         "migration_mode": "hybrid_scaffold",
         "strict_equivalence_verified": False,
-        "native_code_ported": False if elf_summary.get("total_so_files", 0) > 0 else None,
+        "native_code_ported": False if enable_native else None,
+        "native_lowlatency_bridge_enabled": enable_native,
         "bundle_name": bundle,
         "icon_extracted_from": icon_source,
         "routes_generated": routes,
         "permissions_mapping": audit_perms,
+        "runtime_contracts": contracts_report,
         "ndk_scaffold_files": ndk_files_generated,
         "deep_inspection": deep,
     }
@@ -677,6 +991,7 @@ def convert_hybrid(
             "migration_mode": "hybrid_scaffold",
             "strict_equivalence_verified": False,
             "native_project_generated": True,
+            "native_lowlatency_bridge_enabled": enable_native,
             "harmony_build": "not_run",
             "signing": "not_run",
             "installation": "not_run",
@@ -693,7 +1008,8 @@ def convert_hybrid(
             "code": "HYBRID_SCAFFOLD_NOT_EQUIVALENT",
             "message": (
                 f"Generated compilable HarmonyOS hybrid scaffold ({len(routes)} Activity routes, "
-                f"{len(module_perms)} auto-mapped system permissions, {len(ndk_files_generated)} NDK porting files). "
+                f"{len(module_perms)} auto-mapped system permissions, {len(contracts_report['contracts'])} OS runtime contract audits, "
+                f"{len(ndk_files_generated)} NDK bridge files). "
                 "Original complex UI, background services, and binary .so engines are NOT functionally migrated."
             ),
         }
@@ -706,9 +1022,14 @@ def convert_hybrid(
         "apk_analysis": "hybrid_scaffold",
         "strict_equivalence_verified": False,
         "native_project_generated": True,
+        "native_lowlatency_bridge_enabled": enable_native,
         "bundle_name": bundle,
         "routes_generated": len(routes),
         "permissions_mapped": len(module_perms),
+        "runtime_contract_domains": len(contracts_report["contracts"]),
+        "runtime_contract_severity": contracts_report["severity_counts"],
+        "abi_symbol_hits_total": elf_summary.get("abi_symbol_hits_total", 0),
+        "bionic_symbol_hits_total": len(elf_summary.get("bionic_vs_musl_symbols", [])),
         "ndk_scaffold_generated": bool(ndk_files_generated),
         "harmony_build": "not_run",
         "signing": "not_run",
@@ -720,6 +1041,8 @@ def convert_hybrid(
         "porting_assessment": assessment,
         "diagnostics": diagnostics,
     }
+    (dest / "runtime-contracts.json").write_text(json.dumps(contracts_report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (dest / "RUNTIME_CONTRACTS.md").write_text(contracts_md, encoding="utf-8")
     (dest / "migration-audit.json").write_text(json.dumps(audit_payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     (dest / "MIGRATION_AUDIT.md").write_text(audit_md, encoding="utf-8")
     (dest / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

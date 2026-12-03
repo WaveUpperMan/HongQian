@@ -1,0 +1,111 @@
+{
+  "schema": "hongqian.route_a_verification_receipt.v1",
+  "date_local": "2026-12-03",
+  "baseline_tag": "v0.2-comprehensive-baseline",
+  "feature_branch": "feat/route-a-os-runtime-ndk-lowlatency",
+  "source_apk": {
+    "filename": "moe.low.arc_7.3.1c.apk",
+    "package": "moe.low.arc",
+    "sha256": "93ec16cac536f484ecc37f810d3d95a74976f7f3fc0bdd43d37a04ef84687acc",
+    "note": "Commercial APK is NOT committed to Git; inspected and converted locally only."
+  },
+  "elf_symbol_level_audit": {
+    "total_so_files": 16,
+    "total_undefined_symbols": 1854,
+    "classified_unique_abi_symbols": 88,
+    "bionic_libc_unique_symbols": 7,
+    "bionic_libc_symbols": [
+      "__sF",
+      "__android_log_buf_write",
+      "__android_log_print",
+      "__android_log_write",
+      "__errno",
+      "__system_property_get",
+      "android_set_abort_message"
+    ],
+    "category_reference_counts": {
+      "android_ndk_asset_io": 16,
+      "android_ndk_audio_lowlatency": 2,
+      "android_ndk_graphics": 176,
+      "android_ndk_media_bitmap": 52,
+      "android_ndk_window_input": 2,
+      "bionic_libc_abi": 57
+    }
+  },
+  "os_runtime_contracts": {
+    "total_domains": 6,
+    "severity_counts": {
+      "critical": 4,
+      "high": 2
+    },
+    "generated_arkts_bridges": [
+      "entry/src/main/ets/contracts/BackgroundContractBridge.ets",
+      "entry/src/main/ets/contracts/IpcWantContractBridge.ets"
+    ]
+  },
+  "harmony_ndk_build": {
+    "status": "passed_unsigned",
+    "attempt_utc": "20261203T121217Z-51f60635",
+    "bundle_name": "org.hongqian.hybrid.p93ec16cac536",
+    "hap_bytes": 2976364,
+    "hap_sha256": "9a8285d12d783e7a9830fb2469862310df78f60760ef3e6becf0e46564faeb70",
+    "compiled_native_libs": [
+      {
+        "path": "libs/arm64-v8a/libc++_shared.so",
+        "abi": "arm64-v8a",
+        "bytes": 1262504,
+        "sha256": "965803c3fe53e02452e4c0479ad13c88f166c04207d27e3c531161a7c75a6c17"
+      },
+      {
+        "path": "libs/arm64-v8a/libhq_native_bridge.so",
+        "abi": "arm64-v8a",
+        "bytes": 107064,
+        "sha256": "e757682154b398476e40e21c9e8ed468ea81fd537966c0893eb7ca6291cad9a8"
+      },
+      {
+        "path": "libs/x86_64/libc++_shared.so",
+        "abi": "x86_64",
+        "bytes": 1294904,
+        "sha256": "a411fee450ad8e60ee12a3b282d3609f9623307b3f6d2b244e1428091cf54603"
+      },
+      {
+        "path": "libs/x86_64/libhq_native_bridge.so",
+        "abi": "x86_64",
+        "bytes": 106904,
+        "sha256": "4f717e361d49f7ee20ac22064e690d7ca250fa360dc5b5b3d196507be9922a1f"
+      }
+    ]
+  },
+  "emulator_live_verification": {
+    "target": "127.0.0.1:10001",
+    "guest_os": "OpenHarmony-7.0.0.105 (API 26 x86_64 emulator)",
+    "contracts_header": "OS Runtime Contract Divergences (6)",
+    "taps_sent": 6,
+    "observed_native_touches": 6,
+    "telemetry": {
+      "metric_abi": "ABI Arch: x86_64 | Native TID: 3347",
+      "metric_gl_renderer": "GLES Renderer: Mali-G77",
+      "metric_surface": "Surface: READY (1224x630) | EGL: ACTIVE | Frames: 7",
+      "metric_shim": "Bionic/NDK Shim: 7 compiled C++ adapters | 88 ELF .dynsym ABI symbols audited",
+      "metric_touch_count": "Direct Native Touches: 6",
+      "metric_touch_p50": "Last: 0.95 ms (950 us) | P50: 2.21 ms (2211 us)",
+      "metric_touch_p95": "P95: 8.90 ms (8898 us) | Max: 8.90 ms (8898 us)",
+      "metric_audio_state": "Stream: RUNNING (48kHz S16LE) | Mode: NORMAL (requested FAST)"
+    },
+    "screenshot_sha256": {
+      "01-overview": "f85f91b74c8482938014c8eee18f378f8e09de9592b0394a8947798113fa9501",
+      "02-contracts": "cbfdfaded9a5cb8abd59b42338a8665205191d14d0311017b6e8253871656000",
+      "03-ndk-symbols": "ac3980f2b6a9a6ea26fe38b94b5759e269ed17cb7e4aab96c631dde19e7",
+      "04-native-init": "4afe82d2b757b35325dc443e3acec882881321996e27c4a666372b2ad0f73fe1",
+      "05-native-after-taps": "90a22104ddac02598f7a7b5dcf6fc2713cf8b3423cba2a7d454105e9d57823b1"
+    }
+  },
+  "honest_boundaries": {
+    "migration_mode": "hybrid_scaffold",
+    "strict_equivalence_verified": false,
+    "signing": "not_run",
+    "android_device_behavior": "not_run",
+    "physical_harmony_device_behavior": "not_run",
+    "device_behavior_comparison": "not_run"
+  }
+}
