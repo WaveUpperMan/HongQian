@@ -11,6 +11,7 @@ from .codegen import generate_project
 from .semantics import run_trace
 from .toolchain import DEFAULT_IDES, build_project
 from .emulator_evidence import record_emulator_result
+from .hybrid import convert_hybrid
 from .inspection import write_inspection_report
 
 
@@ -39,7 +40,7 @@ def migrate(apk, output, convert=False, sdk_version="6.0.0(20)", jadx=None):
     write_json(dest / "migration-ir.json", ir)
     generated = False
     if convert and ir["status"] == "supported":
-        generate_project(ir, dest / "harmony", sdk_version)
+        generate_project(ir, dest / "harmony", sdk_version, source_apk=apk)
         generated = True
     report = {"input_apk": str(Path(apk).resolve()), "source_apk_sha256": ir["source"]["sha256"],
               "apk_analysis": ir["status"], "native_project_generated": generated,
@@ -63,9 +64,11 @@ def main(argv=None):
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("doctor", help="Read-only environment report")
-    inspect = sub.add_parser("inspect", help="ZIP-only APK dependency inventory, not semantic compatibility")
+    inspect = sub.add_parser("inspect", help="ZIP-only or deep binary (AXML/DEX/ELF) APK dependency inventory")
     inspect.add_argument("apk")
     inspect.add_argument("--out", required=True, help="Empty directory for inspection.json and inspection.md")
+    inspect.add_argument("--deep", action="store_true", help="Enable streaming GB-scale AXML, MultiDEX, and ELF .so binary analysis")
+    inspect.add_argument("--fast-hash", action="store_true", help="Skip full-file SHA-256 hashing during --deep inspection of multi-GB APKs")
     record = sub.add_parser("record-emulator", help="Record passed HAP-bound emulator evidence, not physical-device verification")
     record.add_argument("result", help="Per-fixture result.json from verify_harmony_emulator.py")
     build = sub.add_parser("build", help="Compile a generated project into an unsigned HAP, not installation")
@@ -79,22 +82,29 @@ def main(argv=None):
         p.add_argument("--out", required=True)
         p.add_argument("--jadx", help="Path to the JADX all-in-one JAR")
         p.add_argument("--sdk-version", default="6.0.0(20)")
+        if verb == "convert":
+            p.add_argument("--mode", choices=["strict", "hybrid"], default="strict",
+                           help="strict: bounded deterministic migration (default); hybrid: GB-scale layered ArkUI + NDK scaffold")
+            p.add_argument("--fast-hash", action="store_true", help="Skip full-file SHA-256 in hybrid mode for multi-GB APKs")
     trace = sub.add_parser("trace", help="Host IR interpreter only, NOT a device test")
     trace.add_argument("ir")
     trace.add_argument("actions", help="JSON file containing an array of input/click actions")
     args = parser.parse_args(argv)
     try:
         if args.command == "doctor": result = doctor()
-        elif args.command == "inspect": result = write_inspection_report(args.apk, args.out)
+        elif args.command == "inspect":
+            result = write_inspection_report(args.apk, args.out, deep=args.deep, compute_hash=not args.fast_hash)
         elif args.command == "record-emulator": result = record_emulator_result(args.result)
         elif args.command == "build":
             result = build_project(args.project, args.ide, args.work_root, args.cache_root)
         elif args.command == "trace":
             result = run_trace(json.loads(Path(args.ir).read_text(encoding="utf-8")), json.loads(Path(args.actions).read_text(encoding="utf-8")))
+        elif args.command == "convert" and args.mode == "hybrid":
+            result = convert_hybrid(args.apk, args.out, sdk_version=args.sdk_version, jadx=args.jadx, compute_hash=not args.fast_hash)
         else:
             result = migrate(args.apk, args.out, args.command == "convert", args.sdk_version, args.jadx)
         print(json.dumps(result, ensure_ascii=False, indent=2))
-        return 2 if result.get("apk_analysis") == "blocked" or result.get("inspection_status") == "blocked" else 1 if result.get("harmony_build") == "failed" else 0
+        return 2 if result.get("apk_analysis") == "blocked" or (args.command == "inspect" and not args.deep and result.get("inspection_status") == "blocked") else 1 if result.get("harmony_build") == "failed" else 0
     except (OSError, ValueError) as exc:
         print(json.dumps({"error": str(exc)}, ensure_ascii=False), file=sys.stderr)
         return 1

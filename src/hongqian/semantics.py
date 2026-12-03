@@ -47,7 +47,25 @@ SHARED_TYPES = {"int", "long", "double", "string", "bool"}
 PREF_TYPES = {"int", "string", "bool"}
 STATE_TYPES = {"int", "string", "bool", "string_set"}
 VISIBILITY_VALUES = {"visible", "invisible", "gone"}
-LEAF_WIDGET_TYPES = {"text", "button", "input", "picker", "slider", "list"}
+LEAF_WIDGET_TYPES = {"text", "button", "input", "picker", "slider", "list", "webview"}
+ORIENTATION_VALUES = {
+    "unspecified", "portrait", "landscape",
+    "auto_rotation_landscape", "auto_rotation_portrait", "auto_rotation",
+}
+FORBIDDEN_ASSET_EXTS = (".so", ".dex", ".apk", ".jar", ".odex", ".vdex", ".art")
+
+
+def validate_asset_relpath(rel_path):
+    if not isinstance(rel_path, str) or not rel_path or len(rel_path.encode("utf-8")) > 256:
+        raise Unsupported("Asset path must be a nonempty UTF-8 string <= 256 bytes")
+    if rel_path.startswith("/") or "\\" in rel_path or "\x00" in rel_path or ":" in rel_path:
+        raise Unsupported("Asset path contains unsafe characters: " + rel_path)
+    parts = rel_path.split("/")
+    if any(p in {"", ".", ".."} for p in parts):
+        raise Unsupported("Asset path must be canonical relative path: " + rel_path)
+    if rel_path.lower().endswith(FORBIDDEN_ASSET_EXTS):
+        raise Unsupported("Executable/native binary inside assets/ is unsupported: " + rel_path)
+    return rel_path
 
 
 def int32(n):
@@ -118,7 +136,7 @@ def widgets(ir, page_id=None):
         if ident in result:
             raise Unsupported("Duplicate UI identifier: " + ident)
         kind = node.get("type")
-        if kind not in {"column", "row", "text", "button", "input", "picker", "slider", "list"}:
+        if kind not in {"column", "row", "text", "button", "input", "picker", "slider", "list", "webview"}:
             raise Unsupported("Unsupported widget")
         if not isinstance(node.get("text", ""), str):
             raise Unsupported("Widget text must be a string")
@@ -152,6 +170,12 @@ def widgets(ir, page_id=None):
                 raise Unsupported("List items_array must be a valid array identifier")
             if "selected" in node and (type(node["selected"]) is not int or node["selected"] < 0):
                 raise Unsupported("List selected must be non-negative int")
+        if kind == "webview":
+            if "entry_asset" in node:
+                validate_asset_relpath(node["entry_asset"])
+            for flag in ("js_enabled", "dom_storage", "file_access", "media_gesture"):
+                if flag in node and type(node[flag]) is not bool:
+                    raise Unsupported(f"WebView {flag} must be bool")
         result[ident] = node
         children = node.get("children", [])
         if not isinstance(children, list) or (children and kind not in {"column", "row"}):
@@ -513,6 +537,33 @@ def validate_ir(ir):
     if any(d.get("severity") == "error" for d in ir.get("diagnostics", [])):
         raise Unsupported("IR has blocking diagnostics")
 
+    if "orientation" in ir:
+        if ir["orientation"] not in ORIENTATION_VALUES:
+            raise Unsupported("Unsupported IR orientation: " + str(ir["orientation"]))
+
+    rawfile_paths = set()
+    if "rawfile_assets" in ir:
+        raw_assets = ir["rawfile_assets"]
+        if not isinstance(raw_assets, list) or len(raw_assets) > 500:
+            raise Unsupported("rawfile_assets must be a list of <= 500 asset descriptors")
+        total_asset_bytes = 0
+        for item in raw_assets:
+            if not isinstance(item, dict):
+                raise Unsupported("Invalid rawfile_assets entry")
+            ap = validate_asset_relpath(item.get("path"))
+            if ap in rawfile_paths:
+                raise Unsupported("Duplicate rawfile_assets path: " + ap)
+            sz = item.get("bytes")
+            digest = item.get("sha256")
+            if type(sz) is not int or sz < 0 or not isinstance(digest, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", digest):
+                raise Unsupported("Invalid rawfile_assets metadata for: " + ap)
+            if "content_base64" in item and not isinstance(item["content_base64"], str):
+                raise Unsupported("Invalid rawfile_assets content_base64 for: " + ap)
+            total_asset_bytes += sz
+            if total_asset_bytes > 50 * 1024 * 1024:
+                raise Unsupported("rawfile_assets total size exceeds 50 MiB limit")
+            rawfile_paths.add(ap)
+
     stores = set()
     raw_storage = ir.get("storage", [])
     if not isinstance(raw_storage, list):
@@ -812,6 +863,21 @@ def validate_ir(ir):
             elif op == "finish":
                 if not local_env["allow_activity"]:
                     raise Unsupported("finish not allowed inside pure functions")
+            elif op == "web_load":
+                if not local_env["allow_activity"]:
+                    raise Unsupported("web_load not allowed inside pure functions")
+                target = operation.get("target")
+                if target not in p_controls or p_controls[target]["type"] != "webview":
+                    raise Unsupported("web_load requires webview widget")
+                ap = validate_asset_relpath(operation.get("asset"))
+                if ap not in rawfile_paths:
+                    raise Unsupported("web_load references undeclared rawfile asset: " + ap)
+            elif op == "web_go_back_or_exit":
+                if not local_env["allow_activity"]:
+                    raise Unsupported("web_go_back_or_exit not allowed inside pure functions")
+                target = operation.get("target")
+                if target not in p_controls or p_controls[target]["type"] != "webview":
+                    raise Unsupported("web_go_back_or_exit requires webview widget")
             elif op == "if":
                 if expression_type(operation.get("condition"), p_states, p_controls, env=local_env) != "bool":
                     raise Unsupported("if requires bool")
@@ -920,6 +986,9 @@ def validate_ir(ir):
             if "on_focus_change" in w:
                 if w["type"] not in {"text", "button", "input"} or w["on_focus_change"] not in p_handlers or p_handlers[w["on_focus_change"]].get("param_type") != "bool":
                     raise Unsupported("Invalid focus change handler")
+            if w["type"] == "webview" and "entry_asset" in w:
+                if w["entry_asset"] not in rawfile_paths:
+                    raise Unsupported("WebView entry_asset is not listed in rawfile_assets: " + w["entry_asset"])
         return p_states, p_controls
 
     if "pages" in ir:
@@ -1297,6 +1366,13 @@ def run_trace(ir, actions, storage=None, saved_state=None):
                 }
                 for k, v in ctrl.items() if v["type"] == "list"
             },
+            "webviews": {
+                k: {
+                    "current_asset": v.get("entry_asset"),
+                    "history": [v["entry_asset"]] if v.get("entry_asset") else [],
+                }
+                for k, v in ctrl.items() if v["type"] == "webview"
+            },
             "text": {k: v.get("text", "") for k, v in ctrl.items() if v["type"] in {"text", "button", "input"}},
             "enabled": {k: v.get("enabled", True) for k, v in ctrl.items() if v["type"] in {"text", "button", "input", "picker", "slider"}},
             "visibility": {k: v.get("visible", "visible") for k, v in ctrl.items() if v["type"] in LEAF_WIDGET_TYPES},
@@ -1436,6 +1512,21 @@ def run_trace(ir, actions, storage=None, saved_state=None):
                 push_page(o["target"], params=nav_params, saved=None)
             elif op == "finish":
                 pop_page()
+            elif op == "web_load":
+                wv = frame["webviews"][o["target"]]
+                asset = o["asset"]
+                if wv["current_asset"] != asset:
+                    wv["history"].append(asset)
+                wv["current_asset"] = asset
+            elif op == "web_go_back_or_exit":
+                wv = frame["webviews"][o["target"]]
+                if len(wv["history"]) > 1:
+                    wv["history"].pop()
+                    wv["current_asset"] = wv["history"][-1]
+                elif len(frames) > 1:
+                    pop_page()
+                else:
+                    wv["exited"] = True
             elif op == "try":
                 try:
                     execute(frame, o["body"], lv, lt, allow_activity, eff_shared, return_type, depth=depth)
@@ -1468,6 +1559,8 @@ def run_trace(ir, actions, storage=None, saved_state=None):
             snap["picker"] = deepcopy(top["pickers"])
         if top["sliders"]:
             snap["slider"] = deepcopy(top["sliders"])
+        if top["webviews"]:
+            snap["webview"] = deepcopy(top["webviews"])
         if stores:
             snap["storage"] = {s: {k: v for k, (_, v) in kvs.items()} for s, kvs in stores.items()}
         return snap

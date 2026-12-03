@@ -90,8 +90,21 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get('Content-Length', '0'))
             if path == '/api/runs':
                 if length > MAX_APK_BYTES:
-                    return self.json(413, {'error': 'APK 超过 100 MiB。'})
-                ident = self.workspace.create(unquote(self.headers.get('X-APK-Name', '')), self.rfile, length)
+                    return self.json(413, {'error': 'APK 超过 100 MiB，请使用本机路径导入大包。'})
+                mode = self.headers.get('X-HongQian-Mode', 'strict')
+                ident = self.workspace.create(unquote(self.headers.get('X-APK-Name', '')), self.rfile, length, mode=mode)
+                return self.json(202, {'id': ident})
+            if path == '/api/runs/local':
+                if length <= 0 or length > 16384:
+                    return self.json(400, {'error': '请提供有效的本机 APK 路径请求。'})
+                raw = self.rfile.read(length)
+                try:
+                    payload = json.loads(raw.decode('utf-8'))
+                except (UnicodeDecodeError, ValueError):
+                    return self.json(400, {'error': '无效的 JSON 请求体。'})
+                if not isinstance(payload, dict):
+                    return self.json(400, {'error': '请求体必须是 JSON 对象。'})
+                ident = self.workspace.create_local(payload.get('path', ''), mode=payload.get('mode', 'hybrid'))
                 return self.json(202, {'id': ident})
             match = re.fullmatch(r'/api/runs/([0-9a-f]{32})/(analyze|build|launch)', path)
             if match and length == 0:

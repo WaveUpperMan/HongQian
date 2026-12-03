@@ -2,10 +2,12 @@
 
 Generation is not a successful HarmonyOS build. No certificate is embedded.
 """
+import base64
 import hashlib
 import json
 from pathlib import Path
 import re
+import zipfile
 from .decimal_math import ARKTS_DECIMAL
 from .floating import ARKTS_DOUBLE
 from .semantics import (
@@ -47,6 +49,7 @@ def _ir_feature_flags(ir):
     functions = {fn["name"]: fn for fn in ir.get("functions", [])}
     stores = {entry["store"] for entry in ir.get("storage", [])}
     has_open_url = _has_kind_or_type(ir, lambda d: d.get("op") == "open_url")
+    has_webview = _has_kind_or_type(ir, lambda d: d.get("type") == "webview")
     has_decimal = _has_kind_or_type(
         ir,
         lambda d: (
@@ -87,6 +90,7 @@ def _ir_feature_flags(ir):
         "stores": stores,
         "has_storage": bool(stores),
         "has_open_url": has_open_url,
+        "has_webview": has_webview,
         "has_arrays": bool(arrays),
         "has_arrays2d": bool(arrays2d),
         "has_shared": bool(shared_state),
@@ -624,6 +628,18 @@ def _make_emitters(states, controls, flags, page_urls, has_pause=False):
                 lines.append(indent + "}")
             elif op == "finish":
                 lines.append(indent + "this.getUIContext().getRouter().back();")
+            elif op == "web_load":
+                lines.append(indent + f"try {{ this.hqWeb_{o['target']}.loadUrl($rawfile({quoted(o['asset'])})); }} catch (_hqWebErr) {{}}")
+            elif op == "web_go_back_or_exit":
+                lines += [
+                    indent + "try {",
+                    indent + f"  if (this.hqWeb_{o['target']}.accessBackward()) {{",
+                    indent + f"    this.hqWeb_{o['target']}.backward();",
+                    indent + "    return true;",
+                    indent + "  }",
+                    indent + "} catch (_hqBackErr) {}",
+                    indent + "return false;",
+                ]
             elif op == "try":
                 lines += [indent + "try {", *ops(o["body"], local_env, level + 1, return_type), indent + "} catch (hqError) {",
                           *ops(o["catch"], local_env, level + 1, return_type), indent + "}"]
@@ -694,10 +710,12 @@ def _render_struct(page_spec, struct_name, flags, page_urls):
             lines.append(f"  @State private w_{ident}_items: string[] = {init_arr};")
             lines.append(f"  @State private w_{ident}_sel: number = {w.get('selected', 0)};")
             lines.append(f"  private hqScroll_{ident}: Scroller = new Scroller();")
+        elif w["type"] == "webview":
+            lines.append(f"  private hqWeb_{ident}: webview.WebviewController = new webview.WebviewController();")
         if has_enabled and w["type"] in {"text", "input", "button", "picker", "slider"}:
             en_val = "false" if w.get("enabled") is False else "true"
             lines.append("  @State private e_" + ident + ": boolean = " + en_val + ";")
-        if has_visibility and w["type"] in {"text", "input", "button", "picker", "slider", "list"}:
+        if has_visibility and w["type"] in {"text", "input", "button", "picker", "slider", "list", "webview"}:
             lines.append("  @State private v_" + ident + ": Visibility = " + vis_enum[w.get("visible", "visible")] + ";")
     if has_focus:
         lines.append("  private hqFocused: string = " + quoted(init_focus) + ";")
@@ -757,11 +775,13 @@ def _render_struct(page_spec, struct_name, flags, page_urls):
             "  }",
         ]
     if page_spec.get("on_back"):
+        back_ops = page_spec.get("on_back", [])
+        ends_with_web_back = bool(back_ops) and back_ops[-1].get("op") == "web_go_back_or_exit"
         lines += [
             "",
             "  onBackPress(): boolean {",
-            *ops(page_spec.get("on_back", []), base_env),
-            "    return true;",
+            *ops(back_ops, base_env),
+            *([] if ends_with_web_back else ["    return true;"]),
             "  }",
         ]
     for ident, w in controls.items():
@@ -809,17 +829,17 @@ def _render_struct(page_spec, struct_name, flags, page_urls):
             sig = ""
         lines += ["", f"  private h_{handler['name']}({sig}): void {{", *ops(handler["operations"], h_env), "  }"]
 
-    def _contains_list(node):
-        if node.get("type") == "list":
+    def _contains_expandable(node):
+        if node.get("type") in {"list", "webview"}:
             return True
-        return any(_contains_list(ch) for ch in node.get("children", []))
+        return any(_contains_expandable(ch) for ch in node.get("children", []))
 
     def ui(w, level, in_row=False):
         i = "  " * level
         ident = quoted(w["id"])
         weight = ".layoutWeight(1)" if in_row else ""
         en_mod = f".enabled(this.e_{w['id']})" if has_enabled and w["type"] in {"text", "input", "button", "picker", "slider"} else ""
-        vis_mod = f".visibility(this.v_{w['id']})" if has_visibility and w["type"] in {"text", "input", "button", "picker", "slider", "list"} else ""
+        vis_mod = f".visibility(this.v_{w['id']})" if has_visibility and w["type"] in {"text", "input", "button", "picker", "slider", "list", "webview"} else ""
         row_space = "6" if compact else "12"
         txt_size = "16" if compact else "22"
         ctl_h = ".height(38)" if compact else ""
@@ -827,9 +847,25 @@ def _render_struct(page_spec, struct_name, flags, page_urls):
             parts = [i + ("Column" if w["type"] == "column" else "Row") + f"({{ space: {row_space} }}) {{"]
             for child in w.get("children", []):
                 parts += ui(child, level + 1, w["type"] == "row")
-            has_list = _contains_list(w)
-            list_fill = ".layoutWeight(1)" if (not in_row and has_list) else (".height('100%')" if (in_row and has_list) else "")
-            return parts + [i + "}.id(" + ident + ")" + (weight or ".width('100%')") + list_fill]
+            has_exp = _contains_expandable(w)
+            exp_fill = ".layoutWeight(1)" if (not in_row and has_exp) else (".height('100%')" if (in_row and has_exp) else "")
+            return parts + [i + "}.id(" + ident + ")" + (weight or ".width('100%')") + exp_fill]
+        if w["type"] == "webview":
+            entry_asset = w.get("entry_asset", "index.html")
+            js_acc = "true" if w.get("js_enabled", False) else "false"
+            dom_acc = "true" if w.get("dom_storage", False) else "false"
+            file_acc = "true" if w.get("file_access", True) else "false"
+            media_acc = "true" if w.get("media_gesture", True) else "false"
+            size_mod = ".layoutWeight(1).height('100%')" if in_row else ".width('100%').layoutWeight(1)"
+            return [
+                i + f"Web({{ src: $rawfile({quoted(entry_asset)}), controller: this.hqWeb_{w['id']} }})",
+                i + f"  .id({ident}){size_mod}{vis_mod}",
+                i + f"  .javaScriptAccess({js_acc})",
+                i + f"  .domStorageAccess({dom_acc})",
+                i + f"  .fileAccess({file_acc})",
+                i + "  .imageAccess(true)",
+                i + f"  .mediaPlayGestureAccess({media_acc})",
+            ]
         if w["type"] == "picker":
             dec_id = quoted(w["id"] + "_dec")
             inc_id = quoted(w["id"] + "_inc")
@@ -897,10 +933,48 @@ def _render_struct(page_spec, struct_name, flags, page_urls):
             line += ".onClick(() => { this.h_" + w["on_click"] + "(); })"
         return [line]
 
-    outer_space = "8" if compact else "16"
-    outer_pad = "12" if compact else "24"
+    leaf_controls = [w for w in controls.values() if w["type"] not in {"column", "row"}]
+    is_fullscreen_webview = len(leaf_controls) == 1 and leaf_controls[0]["type"] == "webview"
+    outer_space = "0" if is_fullscreen_webview else ("8" if compact else "16")
+    outer_pad = "0" if is_fullscreen_webview else ("12" if compact else "24")
     lines += ["", "  build() {", f"    Column({{ space: {outer_space} }}) {{", *ui(page_spec["ui"], 3), f"    }}.padding({outer_pad}).width('100%').height('100%')", "  }", "}", ""]
     return lines
+
+
+def _extract_icon_png(apk_path):
+    """Best-effort extraction of an existing raster PNG launcher icon from the source APK."""
+    if not apk_path:
+        return None
+    p = Path(apk_path)
+    if not p.is_file():
+        return None
+    density_rank = {"xxxhdpi": 5, "xxhdpi": 4, "xhdpi": 3, "hdpi": 2, "mdpi": 1}
+    try:
+        with zipfile.ZipFile(p) as z:
+            candidates = []
+            for info in z.infolist():
+                n = info.filename.replace("\\", "/")
+                nl = n.lower()
+                if not nl.endswith(".png") or info.file_size <= 0 or info.file_size > 2 * 1024 * 1024:
+                    continue
+                if "ic_launcher" not in nl or "foreground" in nl or "background" in nl or "monochrome" in nl:
+                    continue
+                if not (nl.startswith("res/mipmap") or nl.startswith("res/drawable")):
+                    continue
+                rank = 0
+                for dkey, rval in density_rank.items():
+                    if dkey in nl:
+                        rank = rval
+                        break
+                candidates.append((rank, 0 if "round" not in nl else -1, info.file_size, info))
+            candidates.sort(key=lambda t: (t[0], t[1], t[2]), reverse=True)
+            for _, _, _, info in candidates:
+                raw = z.read(info)
+                if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+                    return raw
+    except (OSError, zipfile.BadZipFile):
+        return None
+    return None
 
 
 def render_pages(ir):
@@ -910,6 +984,8 @@ def render_pages(ir):
     if "pages" not in ir:
         has_route = _has_kind_or_type(ir, lambda d: d.get("kind") == "intent_extra")
         lines = ["// Generated from APK-only IR. Device behavior has not been verified."]
+        if flags["has_webview"]:
+            lines.append("import { webview } from '@kit.ArkWeb';")
         lines += _emit_helpers(ir, flags, export_prefix="", route_helper=has_route)
         lines += _render_struct(ir, "Index", flags, {})
         return ["pages/Index"], {"entry/src/main/ets/pages/Index.ets": "\n".join(lines)}
@@ -954,6 +1030,8 @@ def render_pages(ir):
         struct_name = "Index" if is_entry else "Page_" + p["id"]
         rel_path = "entry/src/main/ets/pages/" + struct_name + ".ets"
         page_lines = ["// Generated from APK-only IR. Device behavior has not been verified."]
+        if _has_kind_or_type(p, lambda d: d.get("type") == "webview"):
+            page_lines.append("import { webview } from '@kit.ArkWeb';")
         if _has_kind_or_type(p, lambda d: d.get("op") == "pref_commit"):
             page_lines.append("import { preferences } from '@kit.ArkData';")
         page_lines.append("import { " + ", ".join(exports) + " } from './HqRuntime';")
@@ -969,7 +1047,7 @@ def render_page(ir):
     return files["entry/src/main/ets/pages/Index.ets"]
 
 
-def generate_project(ir, output_dir, sdk_version="6.0.0(20)"):
+def generate_project(ir, output_dir, sdk_version="6.0.0(20)", source_apk=None):
     """Generate a project with sdk_version as its minimum compatible SDK.
 
     HarmonyOS compilation uses the SDK bundled with the active toolchain;
@@ -989,13 +1067,23 @@ def generate_project(ir, output_dir, sdk_version="6.0.0(20)"):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(data if isinstance(data, str) else json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
+    def write_bytes(path, raw):
+        p = output / path
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(raw)
+
     bundle = "org.hongqian.migrated.p" + ir["source"]["sha256"][:12].lower()
     if not re.fullmatch(r"org\.hongqian\.migrated\.p[a-f0-9]{12}", bundle):
         raise ValueError("Invalid APK hash")
+    app_label = ir.get("source", {}).get("app_label") or "HongQian Migrated"
     write("AppScope/app.json5", {"app": {"bundleName": bundle, "vendor": "HongQian", "versionCode": 1000000, "versionName": "0.1.0", "icon": "$media:app_icon", "label": "$string:app_name"}})
-    icon = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><rect width="256" height="256" rx="48" fill="#2356cf"/><path d="M56 64h28v48h88V64h28v128h-28v-52H84v52H56z" fill="white"/></svg>'
-    write("AppScope/resources/base/media/app_icon.svg", icon)
-    write("AppScope/resources/base/element/string.json", {"string": [{"name": "app_name", "value": "HongQian Migrated"}]})
+    icon_png = _extract_icon_png(source_apk)
+    icon_svg = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256"><rect width="256" height="256" rx="48" fill="#2356cf"/><path d="M56 64h28v48h88V64h28v128h-28v-52H84v52H56z" fill="white"/></svg>'
+    if icon_png is not None:
+        write_bytes("AppScope/resources/base/media/app_icon.png", icon_png)
+    else:
+        write("AppScope/resources/base/media/app_icon.svg", icon_svg)
+    write("AppScope/resources/base/element/string.json", {"string": [{"name": "app_name", "value": app_label}]})
     write("build-profile.json5", {"app": {"signingConfigs": [], "products": [{"name": "default", "compatibleSdkVersion": sdk_version, "runtimeOS": "HarmonyOS"}], "buildModeSet": [{"name": "debug"}, {"name": "release"}]}, "modules": [{"name": "entry", "srcPath": "./entry", "targets": [{"name": "default", "applyToProducts": ["default"]}]}]})
     write("oh-package.json5", {"modelVersion": "6.0.0", "name": "hongqian-migrated", "version": "0.1.0", "description": "Generated native ArkUI application; unverified until built and tested", "dependencies": {}, "devDependencies": {}})
     write("hvigor/hvigor-config.json5", {"modelVersion": "6.0.0", "dependencies": {}, "execution": {"analyze": "normal", "daemon": True, "incremental": True, "parallel": True, "typeCheck": False}, "logging": {"level": "info"}})
@@ -1003,11 +1091,49 @@ def generate_project(ir, output_dir, sdk_version="6.0.0(20)"):
     write("entry/hvigorfile.ts", "import { hapTasks } from '@ohos/hvigor-ohos-plugin';\nexport default { system: hapTasks, plugins: [] };\n")
     write("entry/build-profile.json5", {"apiType": "stageMode", "buildOption": {}, "targets": [{"name": "default"}]})
     write("entry/oh-package.json5", {"name": "entry", "version": "0.1.0", "description": "Native migrated entry", "dependencies": {}})
-    write("entry/src/main/module.json5", {"module": {"name": "entry", "type": "entry", "description": "$string:module_desc", "mainElement": "EntryAbility", "deviceTypes": ["phone", "tablet"], "deliveryWithInstall": True, "installationFree": False, "pages": "$profile:main_pages", "abilities": [{"name": "EntryAbility", "srcEntry": "./ets/entryability/EntryAbility.ets", "description": "$string:module_desc", "icon": "$media:app_icon", "label": "$string:app_name", "startWindowIcon": "$media:app_icon", "startWindowBackground": "$color:start_window_background", "exported": True, "skills": [{"entities": ["entity.system.home"], "actions": ["ohos.want.action.home"]}]}]}})
-    write("entry/src/main/resources/base/media/app_icon.svg", icon)
-    write("entry/src/main/resources/base/element/string.json", {"string": [{"name": "app_name", "value": "HongQian Migrated"}, {"name": "module_desc", "value": "APK-only migration prototype"}]})
+    entry_ability_cfg = {
+        "name": "EntryAbility",
+        "srcEntry": "./ets/entryability/EntryAbility.ets",
+        "description": "$string:module_desc",
+        "icon": "$media:app_icon",
+        "label": "$string:app_name",
+        "startWindowIcon": "$media:app_icon",
+        "startWindowBackground": "$color:start_window_background",
+        "exported": True,
+        "skills": [{"entities": ["entity.system.home"], "actions": ["ohos.want.action.home"]}],
+    }
+    orient = ir.get("orientation")
+    if orient and orient != "unspecified":
+        entry_ability_cfg["orientation"] = orient
+    write("entry/src/main/module.json5", {"module": {"name": "entry", "type": "entry", "description": "$string:module_desc", "mainElement": "EntryAbility", "deviceTypes": ["phone", "tablet"], "deliveryWithInstall": True, "installationFree": False, "pages": "$profile:main_pages", "abilities": [entry_ability_cfg]}})
+    if icon_png is not None:
+        write_bytes("entry/src/main/resources/base/media/app_icon.png", icon_png)
+    else:
+        write("entry/src/main/resources/base/media/app_icon.svg", icon_svg)
+    write("entry/src/main/resources/base/element/string.json", {"string": [{"name": "app_name", "value": app_label}, {"name": "module_desc", "value": "APK-only migration prototype"}]})
     write("entry/src/main/resources/base/element/color.json", {"color": [{"name": "start_window_background", "value": "#FFFFFF"}]})
     write("entry/src/main/resources/base/profile/main_pages.json", {"src": main_pages})
+    if ir.get("rawfile_assets"):
+        zf = zipfile.ZipFile(source_apk) if source_apk else None
+        try:
+            for item in ir["rawfile_assets"]:
+                rel = item["path"]
+                if "content_base64" in item:
+                    raw = base64.b64decode(item["content_base64"])
+                elif zf is not None:
+                    zip_key = "assets/" + rel
+                    try:
+                        raw = zf.read(zip_key)
+                    except KeyError as exc:
+                        raise ValueError("Source APK missing rawfile asset: " + zip_key) from exc
+                else:
+                    raise ValueError("source_apk is required to package rawfile_assets into HarmonyOS project")
+                if len(raw) != item["bytes"] or hashlib.sha256(raw).hexdigest().lower() != item["sha256"].lower():
+                    raise ValueError("Rawfile asset digest/size mismatch: " + rel)
+                write_bytes("entry/src/main/resources/rawfile/" + rel, raw)
+        finally:
+            if zf is not None:
+                zf.close()
     if ir.get("storage") or _has_kind_or_type(ir, lambda d: d.get("op") == "open_url"):
         entry_ability = (
             "import { AbilityConstant, common, UIAbility, Want } from '@kit.AbilityKit';\n"

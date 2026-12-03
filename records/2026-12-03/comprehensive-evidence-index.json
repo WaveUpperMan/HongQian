@@ -1,0 +1,97 @@
+{
+  "date_local": "2026-12-03",
+  "milestone": "Comprehensive Migration Engine Upgrade: GB-Scale AXML/MultiDEX/ELF Hybrid Engine + External Case #5 Block'Buster 1.6 (Android 15 Game) + Dual-Mode Workbench",
+  "branch": "feat/comprehensive-migration-engine",
+  "scope_boundaries": {
+    "signing": "not_run",
+    "android_device_behavior": "not_run",
+    "physical_harmony_device_behavior": "not_run",
+    "device_behavior_comparison": "not_run",
+    "hybrid_scaffold_equivalence": "not_claimed (strict_equivalence_verified=false)"
+  },
+  "automated_tests": {
+    "pytest_full": {
+      "log_dir": "artifacts/comprehensive-20261203/pytest-v1",
+      "returncode": 0,
+      "summary": "370 passed in 51.71s (with all 3 self-authored DEX regression APKs enabled)"
+    },
+    "legacy_host_semantics": {
+      "log_dir": "artifacts/comprehensive-20261203/legacy-host-v1",
+      "returncode": 0,
+      "trace_cases": 7,
+      "passed": true
+    },
+    "workbench_js_syntax": {
+      "command": "node --check scripts/workbench_ui/app.js",
+      "returncode": 0
+    }
+  },
+  "external_case_5_blockbuster_16": {
+    "name": "Block'Buster 1.6",
+    "package": "org.asafonov.blockbuster",
+    "license": "MIT",
+    "target_sdk": 35,
+    "min_sdk": 29,
+    "source_apk_sha256": "26d763ba7360fe0b4bde3e571b7bd92d8a2a05e695f5835e12421e38cfc204d1",
+    "source_apk_in_git": false,
+    "signature_verification": "artifacts/comprehensive-20261203/blockbuster-signature",
+    "baseline_failure_preserved": "artifacts/comprehensive-20261203/blockbuster-convert-v1",
+    "conversion_passed": "artifacts/comprehensive-20261203/blockbuster-convert-v2",
+    "build_passed": {
+      "log_dir": "artifacts/comprehensive-20261203/blockbuster-build-v2",
+      "bundle_name": "org.hongqian.migrated.p26d763ba7360",
+      "hap_bytes": 336184,
+      "hap_sha256": "8ec1df67e9616d4fa203345a152c2c03229fe9358531a6f34b101eb9f6bda181",
+      "compiled_bytecode_bytes": 12228,
+      "rawfile_asset_count": 9
+    },
+    "emulator_verification": {
+      "scope": "HARMONY_EMULATOR_ARKWEB_GAME_EXECUTION",
+      "guest_os": "OpenHarmony-7.0.0.105",
+      "guest_api": "26",
+      "summary_json": "D:/HarmonyTools/evaluation/20261203/emulator-comprehensive-v1/summary.json",
+      "landscape_verified": true,
+      "screen_bounds": "[0,0][2232,1320]",
+      "web_component_verified": true,
+      "back_key_exited_cleanly": true,
+      "live_gameplay_verified": "Start screen -> live brick-breaker gameplay (Score: 56, power-up banner) -> Game Over with DOM Storage high score (New High Score: 58)"
+    }
+  },
+  "gb_scale_hybrid_case_arcaea_731c": {
+    "name": "Arcaea 7.3.1c (user-supplied commercial C++ 3D rhythm game)",
+    "package": "moe.low.arc",
+    "size_bytes": 2215329448,
+    "source_apk_sha256": "93ec16cac536f484ecc37f810d3d95a74976f7f3fc0bdd43d37a04ef84687acc",
+    "source_apk_in_git": false,
+    "source_apk_in_evidence_zip": false,
+    "migration_mode": "hybrid_scaffold",
+    "strict_equivalence_verified": false,
+    "deep_inspection": "artifacts/comprehensive-20261203/arcaea-deep-inspect-v1",
+    "hybrid_conversion": "artifacts/comprehensive-20261203/arcaea-hybrid-convert-v2",
+    "build_passed": {
+      "log_dir": "artifacts/comprehensive-20261203/arcaea-hybrid-build-v2",
+      "bundle_name": "org.hongqian.hybrid.p93ec16cac536",
+      "hap_bytes": 140288,
+      "hap_sha256": "bf9c2858ea5f32064006ed8fd172aaeb4da338e33cbdd47f54b7618bbbe7347c",
+      "compiled_bytecode_bytes": 105876,
+      "arkui_pages": 12,
+      "ndk_bridge_files": 3
+    },
+    "emulator_verification": {
+      "scope": "HARMONY_EMULATOR_HYBRID_SCAFFOLD_NAVIGATION",
+      "guest_os": "OpenHarmony-7.0.0.105",
+      "guest_api": "26",
+      "summary_json": "D:/HarmonyTools/evaluation/20261203/emulator-comprehensive-v1/summary.json",
+      "tabs_verified": ["Overview", "NDK", "Routes"],
+      "secondary_route_verified": "Page_FacebookActivity"
+    }
+  },
+  "fail_closed_control_case_accelerace_16": {
+    "package": "org.asafonov.accelerace",
+    "strict_conversion": "artifacts/comprehensive-20261203/accelerace-strict-v1",
+    "strict_returncode": 2,
+    "strict_blocker": "Class is not a direct android.webkit.WebViewClient subclass: MyWebChromeClient",
+    "hybrid_conversion": "artifacts/comprehensive-20261203/accelerace-hybrid-v1",
+    "hybrid_returncode": 0
+  }
+}
