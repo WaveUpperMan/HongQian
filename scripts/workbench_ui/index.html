@@ -25,13 +25,31 @@
       </header>
       <section id="import">
         <h1>迁移操作台</h1>
-        <p class="intro">导入 Android 安装包，检查兼容性并生成原生鸿蒙工程。</p>
+        <p class="intro">导入 Android 安装包，选择严格等价迁移或 GB 级全面分层工程，生成原生鸿蒙工程并编译验证。</p>
+        <div class="mode-bar" role="radiogroup" aria-label="迁移模式">
+          <label class="mode-option">
+            <input type="radio" name="mode" value="strict" checked />
+            <span><b>严格等价模式 (Strict)</b><small>受限 Java / WebView / 多页面严格迁移，支持闭环行为核验</small></span>
+          </label>
+          <label class="mode-option">
+            <input type="radio" name="mode" value="hybrid" />
+            <span><b>全面分层模式 (Hybrid)</b><small>支持 2 GB+ 商业包、MultiDEX、ELF .so 深度审计 + 可编译 ArkUI/NDK 工程</small></span>
+          </label>
+        </div>
         <div id="drop">
           <div class="icon-package" aria-hidden="true">↓</div>
           <h2>将 APK 拖到这里</h2>
-          <p>单个 .apk 文件，最大 100 MiB</p>
+          <p>浏览器直传单个 .apk 文件（最大 100 MiB），大体积商业包请使用下方本机路径直接导入</p>
           <label class="button primary pick">选择 APK<input id="picker" type="file" accept=".apk" /></label>
           <p id="upload" role="status"></p>
+        </div>
+        <div class="panel local-import">
+          <h2>本机大包直接导入（无 100 MiB 限制）</h2>
+          <p class="muted">直接输入本机绝对路径（支持 2 GB+ 游戏/大型商业包流式分析，不拷贝原包）。</p>
+          <div class="local-row">
+            <input id="local-path" type="text" placeholder="例如：D:\path\to\app.apk" aria-label="本机 APK 路径" />
+            <button id="local-submit" type="button" class="button primary">导入并分析</button>
+          </div>
         </div>
         <div class="guide">
           <h2>迁移流程</h2>
@@ -68,14 +86,20 @@
           <div class="panel">
             <h2>应用信息</h2>
             <dl>
+              <dt>迁移模式</dt>
+              <dd id="mode-label"></dd>
               <dt>Android 包名</dt>
               <dd id="package"></dd>
               <dt>APK SHA-256</dt>
               <dd id="hash" class="hash"></dd>
               <dt>开发者签名 / 行为验收</dt>
-              <dd>未执行</dd>
+              <dd id="equiv-note">未执行</dd>
             </dl>
           </div>
+        </div>
+        <div id="deep-panel" class="panel" hidden>
+          <h2>深度二进制分析摘要（AXML / MultiDEX / ELF NDK）</h2>
+          <div id="deep-metrics" class="deep-metrics"></div>
         </div>
         <div id="preview" class="panel" hidden>
           <h2>模拟器启动截图</h2>

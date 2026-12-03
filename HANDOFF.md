@@ -1,6 +1,6 @@
 # 新聊天交接入口
 
-更新于2026-12-03。11月6日完成首个真实 APK（Power Calculator 0.1）模拟器验收，11月11日完成本地操作台，12月2日—3日连续完成：1）单页面本地存储迁移与第 2 个真实外部开源 APK **ND Filter 1.0** 冷重启持久化验收；2）多页面显式 `Intent` 导航与自建两页回归 `multipage-ledger.apk` 模拟器验收；3）响应式表单/动态启用状态/焦点格式化/高精度小数支持与第 3 个真实外部开源 APK **Rule of Three 1.0.1** 43 快照模拟器验收；4）本地浏览器操作台对 3 份 APK 的端到端实测验收；5）首个外部真实多页面开源 APK（第 4 个真实外部案例 **anDOF 1.3**，3 个 Activity：`anDOF`/`Settings`/`Lenses`，GPL-3.0-only）43 快照端到端多页面模拟器验收与独立审计。接手先读本文件与 AGENTS.md，再核对 Git、日志和证据；沿用已安装环境。
+更新于2026-12-03（综合引擎升级版）。11月6日完成首个真实 APK（Power Calculator 0.1）模拟器验收，11月11日完成本地操作台，12月2日—3日连续完成：1）单页面本地存储与第 2 个真实外部开源 APK **ND Filter 1.0** 验收；2）多页面显式 `Intent` 导航与自建 `multipage-ledger.apk` 验收；3）响应式表单/高精度小数与第 3 个真实外部开源 APK **Rule of Three 1.0.1** 验收；4）浏览器操作台 3 APK 实测；5）第 4 个真实外部开源 APK（首个外部 3-Activity 多页面 **anDOF 1.3**）43 快照验收；6）**GB 级全面分层迁移引擎（AXML/MultiDEX/ELF NDK + `convert --mode hybrid`）实测 2.06 GB 商业 3D 音游 Arcaea 7.3.1c 编译与模拟器看板跳转 + 第 5 个真实外部开源 APK（现代 Android 15 非计算器可玩游戏 Block'Buster 1.6，`@kit.ArkWeb` + `rawfile/`）横屏实测可玩对局 + 双模式大包操作台升级**。接手先读本文件与 AGENTS.md，再核对 Git、日志和证据；沿用已安装环境。
 
 ## 项目与用户约束
 
@@ -11,6 +11,11 @@
 转换器只读取APK及新解码文件，不读取上游工程或按包名套模板；未知业务必须阻塞。
 
 ## 最新实际结果
+
+- **2026-12-03 综合迁移引擎升级：GB 级全面分层迁移 + 第 5 个真实外部案例 Block'Buster 1.6（现代 Android 15 可玩游戏）+ 双模式大包操作台**（分支 `feat/comprehensive-migration-engine`，见 [综合升级工作日志](records/2026-12-03/comprehensive-work-log.md)、[综合证据索引](records/2026-12-03/comprehensive-evidence-index.json) 与 [Block'Buster 1.6 案例说明](fixtures/external/blockbuster_16/README.md)）：
+  - **纯 Python GB 级深度二进制分析与全面分层脚手架 (`inspect --deep` / `convert --mode hybrid`)**：新增 `src/hongqian/{axml.py, dex_analysis.py, elf_analysis.py, hybrid.py}`。在 2.06 GB 商业 3D 音游 **Arcaea 7.3.1c**（`moe.low.arc`，SHA-256 `93ec16cac536f484ecc37f810d3d95a74976f7f3fc0bdd43d37a04ef84687acc`）上约 8 秒流式解码出 12 Activity / 12 Service / 5 Receiver / 4 Provider / 20 权限 / 2 DEX 16,175 类（业务 43 / 库 14,405）/ 16 `.so` / 122 JNI 钩子 / 4 原生引擎，经真实 Hvigor 6.26.9 编译为未签名 HAP（`140,288` 字节，SHA-256 `bf9c2858ea5f32064006ed8fd172aaeb4da338e33cbdd47f54b7618bbbe7347c`），并在 OpenHarmony-7.0.0.105 模拟器实测安装、启动、Overview/NDK/Routes Tab 切换与 `Page_FacebookActivity` 次级路由跳转（诚实标注 `migration_mode: "hybrid_scaffold"`、`strict_equivalence_verified: false`）。
+  - **第 5 个真实外部开源 APK — Block'Buster 1.6（MIT，Android 15 `targetSdk=35`，非计算器可玩游戏）**：新增通用受限本地离线 `WebView` + `assets/` → `@kit.ArkWeb` `Web($rawfile(...))` + `resources/rawfile/` + `BoundedWebViewClientHelper` + `onBackPressed()` + 静态 `android:screenOrientation` 映射（失闭拒绝远程 URL、`addJavascriptInterface`、`evaluateJavascript`、未引用 Client 及非法载荷；经 **Accelerrace 1.6** 实测 `strict` 阻塞、`hybrid` 通过）。`org.asafonov.blockbuster_12.apk`（SHA-256 `26d763ba7360fe0b4bde3e571b7bd92d8a2a05e695f5835e12421e38cfc204d1`）经 `convert` + `build` 编译为未签名 HAP（`336,184` 字节，SHA-256 `8ec1df67e9616d4fa203345a152c2c03229fe9358531a6f34b101eb9f6bda181`，含 9 份 SHA-256 校验通过的 `rawfile` 资源与 `landscape` 配置），并在 OpenHarmony-7.0.0.105 模拟器横屏（`2232×1320`）实测运行可玩打砖块对局（实测截图 `Score: 56` → `New High Score: 58`，DOM Storage 生效，返回键正常退出）。
+  - **操作台升级与全量测试**：升级 `scripts/workbench.py` / `workbench_jobs.py` / `workbench_ui/` 支持 `Strict` / `Hybrid` 双模式切换与 `/api/runs/local` 本机大包路径导入（无 100 MiB 限制）；新增 `tests/test_comprehensive_engine.py` 14 项测试；全套本地测试 **`370 passed in 51.71s`**（启用全部 3 份自建 DEX 回归），7 组历史主机对照通过（`legacy-host-v1`）。
 
 - **2026-12-03 首个外部真实多页面开源 APK（anDOF 1.3，3 Activity）端到端验收**（分支 `feat/external-multipage-andof`，见 [12月3日工作日志](records/2026-12-03/work-log.md)、[anDOF 证据索引](records/2026-12-03/ext4-multipage-evidence-index.json) 与 [案例说明](fixtures/external/andof_13/README.md)）：
   - **第四个真实外部开源 APK 案例（首个外部多页面应用）**：`GPL-3.0-only` 许可的 **anDOF 1.3**（F-Droid Archive 官方签名包 `org.quovadit.apps.andof_9.apk`，SHA-256 `aaff2698bb6b5afb4ceafa7610b75425a3892ac5cb6dcdf7a9490d43d5dec91b`，上游 `https://sourceforge.net/p/andof/code` tag `v1.3` 提交 `38cd5239`），包含 **3 个真实 Activity**（`anDOF`、`Settings` 704 款相机 `ListActivity`、`Lenses` 41 款镜头 `ListActivity`）与共享有状态模型类 `Data.java`。
