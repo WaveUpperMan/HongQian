@@ -33,7 +33,11 @@ def utc_now():
 
 
 def sha256(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    h = hashlib.sha256()
+    with Path(path).open('rb') as fh:
+        for chunk in iter(lambda: fh.read(4 * 1024 * 1024), b''):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def write_json(path, value):
@@ -282,14 +286,23 @@ def verify_build_binding(project, build, expected_apk_sha256):
 
     if build.get('harmony_build') != 'passed_unsigned' or Path(build['project']).resolve() != project.resolve():
         raise ValueError('Expected a newly passed unsigned build for this generated project')
-    ir = read_json(project / 'migration-ir.json')
-    if ir['source']['sha256'] != expected_apk_sha256:
-        raise ValueError('Build project IR references a different source APK')
+    if (project / 'migration-ir.json').is_file():
+        ir = read_json(project / 'migration-ir.json')
+        if ir['source']['sha256'] != expected_apk_sha256:
+            raise ValueError('Build project IR references a different source APK')
+        manifest_file = 'migration-ir.json'
+    elif (project / 'migration-audit.json').is_file():
+        audit = read_json(project / 'migration-audit.json')
+        if audit['source']['sha256'] != expected_apk_sha256:
+            raise ValueError('Build project audit references a different source APK')
+        manifest_file = 'migration-audit.json'
+    else:
+        raise ValueError('Build project missing migration-ir.json or migration-audit.json')
     app_file = project / 'AppScope/app.json5'
     if build.get('source_snapshot', {}).get('files', {}).get('AppScope/app.json5') != sha256(app_file):
         raise ValueError('AppScope changed after the recorded build')
-    if build.get('source_snapshot', {}).get('files', {}).get('migration-ir.json') != sha256(project / 'migration-ir.json'):
-        raise ValueError('Build IR changed after the recorded build')
+    if build.get('source_snapshot', {}).get('files', {}).get(manifest_file) != sha256(project / manifest_file):
+        raise ValueError('Build manifest changed after the recorded build')
     bundle = read_json(app_file)['app']['bundleName']
     artifacts = build.get('artifacts', [])
     if len(artifacts) != 1 or artifacts[0].get('signed') is not False:

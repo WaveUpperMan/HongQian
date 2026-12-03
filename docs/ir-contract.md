@@ -22,7 +22,7 @@ sources are test oracles, never converter inputs. Missing semantics are blockers
 }
 ```
 
-UI types: column, row, text, button, input, picker, slider, list. IDs must be unique identifiers.
+UI types: column, row, text, button, input, picker, slider, list, webview. IDs must be unique identifiers.
 Both XML clicks and supported anonymous Button listeners normalize to `on_click`
 and a handler. Listener callbacks are not executed during startup; captured widget
 bindings must remain stable. Listener registration itself adds no state operation.
@@ -62,8 +62,9 @@ Optional top-level IR sections:
   transitions so destination `aboutToAppear()` observes saved preferences).
 - `on_resume`: activity operations mapped from `Activity.onResume()`, emitted as
   ArkUI `onPageShow()`.
-- `on_back`: activity operations mapped from `Activity.onKeyDown(KEYCODE_BACK, ...)`,
-  emitted as ArkUI `onBackPress()`.
+- `on_back`: activity operations mapped from `Activity.onKeyDown(KEYCODE_BACK, ...)` or bounded `Activity.onBackPressed()` (`if (webView.canGoBack()) webView.goBack(); else super.onBackPressed();`), emitted as ArkUI `onBackPress()`.
+- `orientation`: optional static screen orientation (`unspecified` | `portrait` | `landscape` | `auto_rotation_landscape` | `auto_rotation_portrait` | `auto_rotation`) mapped from `android:screenOrientation` into HarmonyOS `module.json5` `abilities[0].orientation`.
+- `rawfile_assets`: optional SHA-256 inventory (`<= 500` files, `<= 50 MiB`, canonical relative paths with zero `.so`/`.dex`/`.apk`/`.jar` binaries) of verified APK `assets/` packaged into HarmonyOS `entry/src/main/resources/rawfile/` for bounded `webview` widgets (`@kit.ArkWeb` `Web($rawfile(...))`, emitting `WEBVIEW_EMBEDDED_RUNTIME`; remote URLs, `addJavascriptInterface`, and `evaluateJavascript` fail closed).
 - `on_save_instance_state`: bounded scalar `Bundle.put*` entries recognized from
   `Activity.onSaveInstanceState(Bundle)` with explicit warning
   `INSTANCE_STATE_COLD_START_ONLY`.
@@ -88,6 +89,7 @@ set_add(string_set, string_expr), set_remove(string_set, string_expr), set_clear
 local_decl(name, type, expr), local_assign(name, expr), call_void(function, args[]),
 return(expr, helper functions only), return_void(void handlers/helpers),
 pref_commit(store, edits[]), navigate(target, params[], finish_current?), finish,
+web_load(target, asset), web_go_back_or_exit(target),
 if(condition, then[], else[]), try(body[], catch[]).
 `navigate` models explicit `new Intent(this, TargetActivity.class)` with typed
 `putExtra(String, int|String|boolean)` and `startActivity(intent)`, mapped to
@@ -186,9 +188,11 @@ Warnings may concern cosmetic attributes only; unknown behavior is an error.
 Python module interfaces:
 
 - frontend.analyze_apk(apk_path, jadx_path=None, work_dir=None) -> dict
-- codegen.generate_project(ir, output_dir, sdk_version='6.0.0(20)') -> Path
+- codegen.generate_project(ir, output_dir, sdk_version='6.0.0(20)', source_apk=None) -> Path
 - codegen.render_page(ir) -> str
 - semantics.run_trace(ir, actions) -> dict for portable, explicitly non-device tests
+- inspection.inspect_apk(apk_path, deep=False, compute_hash=True) -> dict (streaming AXML/MultiDEX/ELF binary inspection when `deep=True`)
+- hybrid.convert_hybrid(apk_path, output_dir, sdk_version='6.0.0(20)', jadx=None, compute_hash=True) -> dict (GB-scale layered Stage-Model ArkUI + NDK scaffold; never reports `strict_equivalence_verified: true`)
 
 Codegen must validate identifiers and supported operations before generating text.
 The CLI must refuse overwriting nonempty output directories by default.

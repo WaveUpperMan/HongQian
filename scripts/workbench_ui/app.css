@@ -447,6 +447,85 @@ dd {
   border-radius: 8px;
   padding: 10px 14px;
 }
+.mode-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.mode-option {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  background: white;
+  border: 1.5px solid #cfd9cc;
+  border-radius: 12px;
+  padding: 12px 14px;
+  cursor: pointer;
+}
+.mode-option:has(input:checked) {
+  border-color: #244f3e;
+  background: #edf5ea;
+}
+.mode-option input {
+  margin-top: 4px;
+}
+.mode-option b {
+  display: block;
+  font-size: 14px;
+  color: #16372c;
+}
+.mode-option small {
+  display: block;
+  font-size: 12px;
+  color: #5b6d61;
+}
+.local-import {
+  margin-top: 16px;
+}
+.local-import .muted {
+  margin: 6px 0 12px;
+}
+.local-row {
+  display: flex;
+  gap: 10px;
+}
+.local-row input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #c3d0c1;
+  border-radius: 8px;
+  padding: 9px 12px;
+  background: #fafbf9;
+  color: #182f2c;
+}
+#deep-panel {
+  margin-top: 18px;
+}
+.deep-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+.deep-card {
+  background: #f5f8f3;
+  border: 1px solid #dce5d8;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.deep-card small {
+  display: block;
+  font-size: 11px;
+  color: #5c7063;
+}
+.deep-card strong {
+  display: block;
+  font-size: 16px;
+  color: #183a2e;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
 @media (max-width: 900px) {
   body {
     grid-template-columns: 200px minmax(0, 1fr);
