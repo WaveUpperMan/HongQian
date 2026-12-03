@@ -1,8 +1,29 @@
 # 鸿迁 HongQian
 
-**APK 输入的双模式 Android → 原生鸿蒙（ArkTS/ArkUI/NDK）迁移与验证平台。**
+**APK 输入的双模式 Android → 原生鸿蒙（ArkTS / ArkUI / C++17 NDK）迁移与操作系统运行时契约重构平台。**
 
-本项目用于2026年操作系统设计赛华东区域赛鸿蒙专项。输入仅为 APK，转换器不读取原始 Android 工程，也不根据包名套人工重写模板：
+> **2026 全国大学生计算机系统能力大赛 · 操作系统设计赛华东区域赛 · 鸿蒙操作系统专项赛**
+
+| 参赛信息 | 详情 |
+| :--- | :--- |
+| **高校名称** | 扬州大学 |
+| **队伍 ID / 队伍名** | `T2026111179912922` / 努力成为旮旯给木高手 |
+| **选题方向** | 鸿蒙操作系统专项赛（系统级应用工具 / 跨系统移植） |
+| **项目名称** | 鸿迁（HongQian） |
+| **官方 GitLab 项目** | `扬州大学-T2026111179912922-努力成为旮旯给木高手-鸿迁-project3331748`（Project ID: `47079`） |
+| **开源协议** | 源代码 `Apache-2.0`（[LICENSE](LICENSE) / [NOTICE](NOTICE)）｜ 文档 `CC-BY-SA 4.0`（[docs/LICENSE.md](docs/LICENSE.md)） |
+| **📺 演示视频链接** | **[待上传 B 站/公开视频后替换为直链]**（配套 5 分钟分镜与口播脚本见 [docs/DEMO_VIDEO_SCRIPT.md](docs/DEMO_VIDEO_SCRIPT.md)） |
+
+### 评委快速审阅导航
+- **📘 正式系统设计实现文档（30% 权重核心文档，含同类对比、第三方引用与独立 AI 披露章节）**：[docs/DESIGN_DOCUMENT.md](docs/DESIGN_DOCUMENT.md)
+- **🎓 操作系统教学实验指导书（10% 教学价值，含 4 个可上机复现 OS 课程实验）**：[docs/OS_TEACHING_LAB_GUIDE.md](docs/OS_TEACHING_LAB_GUIDE.md)
+- **⚙️ Route A 专项技术文档（6 大 OS 运行时契约 + ELF `.dynsym` Bionic/musl + 真编译 `XComponent`/`OHAudio` 0.95 ms 实测）**：[docs/os-runtime-contracts-and-ndk-bridge.md](docs/os-runtime-contracts-and-ndk-bridge.md)
+- **🖥️ 决赛答辩 PPT（15 页可编辑，含合规引用页与独立 AI 说明页）**：[docs/HongQian-Defense-Slides.pptx](docs/HongQian-Defense-Slides.pptx)（逐页大纲见 [docs/DEFENSE_PPT_OUTLINE.md](docs/DEFENSE_PPT_OUTLINE.md)）
+- **🧾 过程留痕、实测回执与 AI 使用全记录**：[docs/ai-use-log.md](docs/ai-use-log.md) ｜ [docs/references.md](docs/references.md) ｜ [records/README.md](records/README.md) ｜ [Route A 验收回执](records/2026-12-03/route-a-ndk-verification.json)
+
+---
+
+本项目用于 2026 年操作系统设计赛华东区域赛鸿蒙专项。输入仅为 APK，转换器不读取原始 Android 工程，也不根据包名套人工重写模板：
 - **严格等价模式（`--mode strict`，默认）**：针对受限 Java View / 多页面 / 本地存储 / 本地离线 WebView 子集做确定性转换，未知用法一律失闭（fail-closed）阻塞，并支持宿主机与鸿蒙模拟器闭环验证。
 - **全面分层模式（`inspect --deep` / `convert --mode hybrid`）**：面向 **2 GB+ 商业包、MultiDEX、AndroidX/Kotlin 与 JNI `.so` 原生库**，流式解码二进制 AXML 清单、MultiDEX 类/SDK/API 映射、**ELF32/ELF64 `.dynsym` 符号级 Bionic→musl ABI 诊断**与**6 大操作系统运行时契约审计**（后台冻结/统一推送、Binder/Want IPC、权限沙盒、Bionic vs musl、零容器 IPC 图形触控、OHAudio 低延迟音频），生成可编译的鸿蒙 Stage-Model ArkUI 看板 + **真正通过 Hvigor/CMake/LLVM 编译进 HAP 的 C++17 原生 NDK 直通桥（`libhq_native_bridge.so`，含 `OH_NativeXComponent` + OpenGL ES 3.0 + `OHAudio` FAST 模式 + Bionic 垫片）**（显式标注 `migration_mode: "hybrid_scaffold"`、`strict_equivalence_verified: false`，绝不将脚手架冒充等价移植）。
 

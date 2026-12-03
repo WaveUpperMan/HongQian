@@ -1,6 +1,9 @@
 # 新聊天交接入口
 
-更新于2026-12-03（综合引擎升级版）。11月6日完成首个真实 APK（Power Calculator 0.1）模拟器验收，11月11日完成本地操作台，12月2日—3日连续完成：1）单页面本地存储与第 2 个真实外部开源 APK **ND Filter 1.0** 验收；2）多页面显式 `Intent` 导航与自建 `multipage-ledger.apk` 验收；3）响应式表单/高精度小数与第 3 个真实外部开源 APK **Rule of Three 1.0.1** 验收；4）浏览器操作台 3 APK 实测；5）第 4 个真实外部开源 APK（首个外部 3-Activity 多页面 **anDOF 1.3**）43 快照验收；6）**GB 级全面分层迁移引擎（AXML/MultiDEX/ELF NDK + `convert --mode hybrid`）实测 2.06 GB 商业 3D 音游 Arcaea 7.3.1c 编译与模拟器看板跳转 + 第 5 个真实外部开源 APK（现代 Android 15 非计算器可玩游戏 Block'Buster 1.6，`@kit.ArkWeb` + `rawfile/`）横屏实测可玩对局 + 双模式大包操作台升级**。接手先读本文件与 AGENTS.md，再核对 Git、日志和证据；沿用已安装环境。
+更新于 2026-12-04（**Route A 里程碑 `v0.3-route-a-os-ndk-bridge` + 参赛正式交付材料完备版**）。  
+官方参赛信息：**扬州大学** · 队伍 ID `T2026111179912922` · 队伍名 **努力成为旮旯给木高手** · 赛道 **鸿蒙操作系统专项赛** · 官方 GitLab：`扬州大学-T2026111179912922-努力成为旮旯给木高手-鸿迁-project3331748`（Project ID: `47079`）。
+
+最新完成情况：在保留 `v0.2-comprehensive-baseline`（5 外部真实 APK + 2.06 GB 深度解析 + 双模式操作台）基础上，已通过 PR `#4` 合入 **Route A（ELF `.dynsym` 符号级 Bionic/musl ABI 剖析 + 6 大 OS 运行时契约重构 + 真编译双架构 C++17 `OH_NativeXComponent`/`OHAudio`/`hq_bionic_shim` 低延迟 NDK 直通桥）** 并打标签 `v0.3-route-a-os-ndk-bridge`；同步补齐正式设计文档（`docs/DESIGN_DOCUMENT.md`）、OS 教学实验指导书（`docs/OS_TEACHING_LAB_GUIDE.md`）、5 分钟演示视频脚本（`docs/DEMO_VIDEO_SCRIPT.md`）与 15 页可编辑答辩 PPT（`docs/HongQian-Defense-Slides.pptx`）。接手先读本文件与 `AGENTS.md`，再核对 Git、日志和证据；沿用已安装环境。
 
 ## 项目与用户约束
 
