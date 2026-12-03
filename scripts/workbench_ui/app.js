@@ -20,6 +20,8 @@ const labels = {
   inspection: "APK 预检报告",
   conversion: "工程生成报告",
   ir: "迁移 IR",
+  audit: "分层迁移审计 JSON",
+  audit_md: "分层迁移审计报告",
   project: "下载鸿蒙工程",
   hap: "下载 HAP",
   build: "构建报告",
@@ -32,6 +34,19 @@ const labels = {
   stdout: "标准输出",
   stderr: "错误输出",
 };
+function formatSize(bytes) {
+  if (bytes >= 1024 * 1024 * 1024) {
+    return (bytes / (1024 * 1024 * 1024)).toLocaleString("zh-CN", { maximumFractionDigits: 2 }) + " GiB";
+  }
+  if (bytes >= 1024 * 1024) {
+    return (bytes / (1024 * 1024)).toLocaleString("zh-CN", { maximumFractionDigits: 2 }) + " MiB";
+  }
+  return (bytes / 1024).toLocaleString("zh-CN", { maximumFractionDigits: 1 }) + " KiB";
+}
+function selectedMode() {
+  const checked = document.querySelector('input[name="mode"]:checked');
+  return checked ? checked.value : "strict";
+}
 let generation = 0,
   busyUpload = false,
   historyKey = "",
@@ -82,8 +97,9 @@ function draw(run) {
   $("meta").textContent =
     new Date(run.created).toLocaleString("zh-CN") +
     "　·　" +
-    (run.size / 1024).toLocaleString("zh-CN", { maximumFractionDigits: 1 }) +
-    " KiB";
+    formatSize(run.size) +
+    "　·　" +
+    (run.mode === "hybrid" ? "全面分层 (Hybrid)" : "严格等价 (Strict)");
   const state = run.stages[run.stage];
   $("badge").textContent = stages[run.stage] + " · " + states[state];
   $("badge").dataset.tone = ["failed", "blocked", "interrupted"].includes(state)
@@ -115,6 +131,10 @@ function draw(run) {
       LIST_TEXT_FILTER_IGNORED: "列表键盘过滤提示",
       SINGLE_INSTANCE_SECONDARY_APPROXIMATED: "次级页面单实例替换提示",
       CUSTOM_INTENT_FILTER_IGNORED: "次级页面自定义 IntentFilter 提示",
+      WEBVIEW_EMBEDDED_RUNTIME: "ArkWeb 本地 Web 运行时说明",
+      WEBVIEW_SETTINGS_APPROXIMATED: "WebSettings 辅助参数近似说明",
+      HYBRID_SCAFFOLD_NOT_EQUIVALENT: "全面分层脚手架边界声明（非等价移植）",
+      APK_SIZE_LIMIT: "超过严格模式 100 MiB 上限",
       JNI_NATIVE_LIBS: "含 Android 原生库",
       MULTIDEX: "包含多个 DEX",
       UNSUPPORTED_OR_INVALID: "当前转换范围暂不支持此用法",
@@ -131,8 +151,12 @@ function draw(run) {
       LIST_TEXT_FILTER_IGNORED: "已忽略 Android ListView.setTextFilterEnabled 键盘输入过滤提示。",
       SINGLE_INSTANCE_SECONDARY_APPROXIMATED: "已核验次级页面 singleInstance 仅经 startActivity+finish 进出且无 onNewIntent，近似映射为鸿蒙 router.replaceUrl。",
       CUSTOM_INTENT_FILTER_IGNORED: "已忽略次级页面非启动器自定义 DEFAULT IntentFilter 的外部导出声明，应用内显式页面跳转已正常迁移。",
-      JNI_NATIVE_LIBS: "包内的 Android 原生库需要单独移植和编译。",
-      MULTIDEX: "当前只支持一个 DEX 文件。",
+      WEBVIEW_EMBEDDED_RUNTIME: "已将本地 assets/ WebView 宿主迁移为鸿蒙 @kit.ArkWeb (Web + resources/rawfile)；页面内 HTML/CSS/JS 运行在 ArkWeb 引擎中，不由宿主机 Java IR 解释器断言。",
+      WEBVIEW_SETTINGS_APPROXIMATED: "部分 Android WebSettings 缩放/缓存辅助参数由鸿蒙 ArkWeb 默认配置近似。",
+      HYBRID_SCAFFOLD_NOT_EQUIVALENT: "已生成可编译的鸿蒙 Stage 模型 ArkUI 导航框架与 NDK CMake/C++ 桥接脚手架；商业原生 .so 与第三方 SDK 业务代码不包含等价运行实现。",
+      APK_SIZE_LIMIT: "超过严格模式 100 MiB 上限，可切换「全面分层模式 (Hybrid)」进行流式 GB 级深度分析与工程生成。",
+      JNI_NATIVE_LIBS: "包内的 Android 原生库需要单独移植和编译（Hybrid 模式可自动生成 ELF/JNI 审计与 NDK CMake 脚手架）。",
+      MULTIDEX: "严格模式当前仅支持单 DEX；可切换 Hybrid 模式进行 MultiDEX 全量类与 API 映射审计。",
     };
     const componentPrefix = "Unsupported manifest components: ";
     let message = detail[d.code] || d.message;
@@ -142,9 +166,37 @@ function draw(run) {
     msg.append(el("strong", friendly[d.code] || d.code), el("span", message));
     $("notice").append(msg);
   }
+  const modeDesc =
+    run.migration_mode === "hybrid_scaffold"
+      ? "全面分层脚手架（可编译 ArkUI + NDK 桥接，非等价实现）"
+      : run.mode === "hybrid"
+        ? "全面分层模式（优先严格转换，否则分层脚手架）"
+        : "严格等价模式（受限确定性迁移）";
+  $("mode-label").textContent = modeDesc;
   $("package").textContent = run.package || "尚未识别";
   $("hash").textContent = run.sha256;
+  $("equiv-note").textContent =
+    run.migration_mode === "hybrid_scaffold" ? "不适用（分层脚手架，非等价实现）" : "未执行";
   $("directory").textContent = run.directory;
+  const ds = run.deep_summary;
+  $("deep-panel").hidden = !ds;
+  if (ds) {
+    const metrics = $("deep-metrics");
+    metrics.replaceChildren();
+    const cards = [
+      ["Activity / Service / Receiver / Provider", `${ds.activities} / ${ds.services} / ${ds.receivers} / ${ds.providers}`],
+      ["声明权限数", String(ds.permissions)],
+      ["MultiDEX / 总类 / 业务类", `${ds.dex_files} DEX · ${ds.total_classes} / ${ds.app_classes}`],
+      ["ELF 原生库 (.so)", String(ds.native_libraries)],
+      ["JNI Java_* 桥接函数", String(ds.jni_hooks)],
+      ["识别原生引擎", ds.native_engines && ds.native_engines.length ? ds.native_engines.join(", ") : "无"],
+    ];
+    for (const [k, v] of cards) {
+      const card = el("div", undefined, "deep-card");
+      card.append(el("small", k), el("strong", v));
+      metrics.append(card);
+    }
+  }
   const files = $("files");
   files.replaceChildren();
   const details = el("details");
@@ -226,6 +278,7 @@ async function upload(file) {
       headers: {
         "Content-Type": "application/octet-stream",
         "X-HongQian-Action": "local",
+        "X-HongQian-Mode": selectedMode(),
         "X-APK-Name": encodeURIComponent(file.name),
       },
       body: file,
@@ -240,6 +293,40 @@ async function upload(file) {
     $("upload").textContent = "";
   }
 }
+async function submitLocalPath() {
+  if (busyUpload) return;
+  const raw = ($("local-path").value || "").trim();
+  error();
+  if (!raw) {
+    error("请输入本机 .apk 绝对路径。");
+    return;
+  }
+  busyUpload = true;
+  $("local-submit").disabled = true;
+  $("upload").textContent = "正在流式校验本机 APK 哈希并启动分析…";
+  try {
+    const data = await api("/api/runs/local", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-HongQian-Action": "local",
+      },
+      body: JSON.stringify({ path: raw, mode: selectedMode() }),
+    });
+    $("local-path").value = "";
+    location.hash = data.id;
+  } catch (e) {
+    error(e.message);
+  } finally {
+    busyUpload = false;
+    $("local-submit").disabled = false;
+    $("upload").textContent = "";
+  }
+}
+$("local-submit").onclick = submitLocalPath;
+$("local-path").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") submitLocalPath();
+});
 $("new").onclick = () => {
   if (selected()) location.hash = "";
   else $("picker").click();

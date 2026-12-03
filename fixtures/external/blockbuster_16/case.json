@@ -1,0 +1,44 @@
+{
+  "date_local": "2026-12-03",
+  "candidate": "Block'Buster",
+  "versionName": "1.6",
+  "versionCode": 12,
+  "package": "org.asafonov.blockbuster",
+  "activity": "org.asafonov.blockbuster.MainActivity",
+  "activities": [
+    "org.asafonov.blockbuster.MainActivity"
+  ],
+  "repository": "https://github.com/asafonov/blockbuster.apk",
+  "website": "https://asafonov.org/blockbuster.html",
+  "license": "MIT",
+  "license_file_in_upstream": "LICENSE",
+  "license_sha256": "58a78345cbd03f472e3aa749c512510e73e67b0c831c9a486c2ff1ceca782a1b",
+  "distribution_kind": "Official F-Droid Main signed release APK built from upstream source; not rebuilt or modified by HongQian",
+  "fdroid_main_index": "https://f-droid.org/repo/index-v1.jar",
+  "selected_input": {
+    "apk_name": "org.asafonov.blockbuster_12.apk",
+    "source_url": "https://f-droid.org/repo/org.asafonov.blockbuster_12.apk",
+    "bytes": 194037,
+    "sha256": "26d763ba7360fe0b4bde3e571b7bd92d8a2a05e695f5835e12421e38cfc204d1",
+    "fdroid_signer_cert_sha256": "35d29b4e4393e3ddc7de17168da642177097529469396f9ef9d26ea7e620bfbd",
+    "min_sdk_version": 29,
+    "target_sdk_version": 35
+  },
+  "selected_reason": "Real modern Android 15 (targetSdk=35, minSdk=29) published MIT-licensed playable HTML5/Canvas Arkanoid game on F-Droid Main (non-calculator category!) hosting 9 offline assets (index.html, main.js, style.css, 2 TTF fonts, PNG sprite, 3 MP3 SFX) inside a local-only Android WebView with custom MyWebViewClient, WebSettings (JavaScript + DOM localStorage), landscape screenOrientation, onBackPressed history navigation, zero permissions, zero native libraries, and single DEX.",
+  "first_conversion": {
+    "inspect_execution": "artifacts/comprehensive-20261203/blockbuster-inspect-v1/execution.json",
+    "convert_execution": "artifacts/comprehensive-20261203/blockbuster-convert-v1/execution.json",
+    "convert_returncode": 2,
+    "blocker": "Activity screenOrientation requires lifecycle migration",
+    "native_project_generated": false,
+    "hap": "not_run"
+  },
+  "additional_needed_capabilities": [
+    "Bounded static android:screenOrientation mapping (landscape/portrait/sensorLandscape/sensorPortrait/fullSensor) to HarmonyOS module.json5 abilities[0].orientation",
+    "General bounded local-asset WebView + WebSettings + BoundedWebViewClientHelper + onBackPressed(canGoBack/goBack/super.onBackPressed) -> HarmonyOS @kit.ArkWeb Web($rawfile(...)) + WebviewController + onBackPress()",
+    "Verified SHA-256 inventory and packaging of APK assets/ into HarmonyOS entry/src/main/resources/rawfile/ (fail-closed on remote URLs, JavascriptInterface, evaluateJavascript, missing assets, or binaries inside assets/)",
+    "General JADX temp-local widget binding copy (WebView webView = (WebView) findViewById(...); this.mWebView = webView;)"
+  ],
+  "signature_verification": "Original APK v1+v2+v3 signature verified with Android apksigner against F-Droid signer certificate SHA-256 35d29b4e4393e3ddc7de17168da642177097529469396f9ef9d26ea7e620bfbd (artifacts/comprehensive-20261203/blockbuster-signature).",
+  "source_oracle_boundary": "Study inspected F-Droid Main index metadata, upstream MIT license, and fresh APK JADX decompilation. Converter receives only the APK path and never reads upstream sources. In-page HTML5/JS game execution runs inside HarmonyOS @kit.ArkWeb and is visually verified on the local OpenHarmony emulator; host Java IR interpreter verifies host lifecycle, orientation, rawfile manifest integrity, and back-navigation contract only."
+}

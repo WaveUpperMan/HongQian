@@ -115,17 +115,24 @@ class Workspace:
     def history(self):
         with self.lock:
             return [dict(id=r['id'], name=r['name'], created=r['created'], stage=r['stage'],
-                         status=r['stages'][r['stage']], busy=r['busy'])
+                         status=r['stages'][r['stage']], busy=r['busy'], mode=r.get('mode', 'strict'))
                     for r in sorted(self.runs.values(), key=lambda r: r['created'], reverse=True)]
 
-    def create(self, name, stream, length):
+    def _input_apk(self, run, folder):
+        if run.get('source_apk'):
+            return Path(run['source_apk'])
+        return folder / 'input.apk'
+
+    def create(self, name, stream, length, mode='strict'):
+        if mode not in ('strict', 'hybrid'):
+            raise ValueError('迁移模式须为 strict 或 hybrid。')
         if not (0 < length <= MAX_APK_BYTES):
-            raise ValueError('APK 须在 1 字节至 100 MiB 之间。')
+            raise ValueError('APK 须在 1 字节至 100 MiB 之间；更大体积请使用本机路径导入。')
         if not name.lower().endswith('.apk') or len(name) > 255 or re.search(r'[\x00-\x1f/\\]', name):
             raise ValueError('请选择一个 .apk 文件。')
         ident = uuid.uuid4().hex
         folder = self.root / ident
-        folder.mkdir()
+        folder.mkdir(parents=True)
         digest = hashlib.sha256()
         remaining = length
         try:
@@ -142,7 +149,34 @@ class Workspace:
                        'received_bytes': length - remaining, 'recorded_at': utc_now(), 'error': str(exc)})
             raise
         run = {'id': ident, 'name': name, 'created': utc_now(), 'sha256': digest.hexdigest(),
-               'size': length, 'files': {'record': 'run.json', 'events': 'events.jsonl'},
+               'size': length, 'mode': mode, 'files': {'record': 'run.json', 'events': 'events.jsonl'},
+               'stages': dict.fromkeys(STAGES, 'pending'), 'stage': 'inspect', 'busy': False,
+               'diagnostics': [], 'error': '', 'behavior': 'not_run', 'signing': 'not_run'}
+        with self.lock:
+            self.runs[ident] = run
+            self.start(ident, 'analyze')
+        return ident
+
+    def create_local(self, apk_path, mode='hybrid'):
+        if mode not in ('strict', 'hybrid'):
+            raise ValueError('迁移模式须为 strict 或 hybrid。')
+        raw_path = str(apk_path or '').strip().strip('"').strip("'")
+        if not raw_path:
+            raise ValueError('请输入本机 .apk 文件路径。')
+        apk = Path(raw_path).expanduser().resolve()
+        if not apk.is_file() or apk.suffix.lower() != '.apk':
+            raise ValueError('本机文件不存在或不是 .apk 文件。')
+        size = apk.stat().st_size
+        if size <= 0:
+            raise ValueError('APK 文件为空。')
+        if mode == 'strict' and size > MAX_APK_BYTES:
+            raise ValueError('该 APK 超过 100 MiB，严格模式不支持大包反编译；请切换为全面分层模式 (Hybrid)。')
+        ident = uuid.uuid4().hex
+        folder = self.root / ident
+        folder.mkdir(parents=True)
+        run = {'id': ident, 'name': apk.name, 'created': utc_now(), 'sha256': sha256(apk),
+               'size': size, 'mode': mode, 'source_apk': str(apk),
+               'files': {'record': 'run.json', 'events': 'events.jsonl'},
                'stages': dict.fromkeys(STAGES, 'pending'), 'stage': 'inspect', 'busy': False,
                'diagnostics': [], 'error': '', 'behavior': 'not_run', 'signing': 'not_run'}
         with self.lock:
@@ -172,7 +206,8 @@ class Workspace:
         output = folder / attempt
         try:
             self.update(run, stage=run['stage'], result='running')
-            if sha256(folder / 'input.apk') != run['sha256']:
+            apk_file = self._input_apk(run, folder)
+            if not apk_file.is_file() or sha256(apk_file) != run['sha256']:
                 raise ValueError('保存的 APK 与导入时的哈希不符，请重新导入原包。')
             if action == 'analyze':
                 self.analyze(run, folder, output)
@@ -207,12 +242,77 @@ class Workspace:
         if (ROOT / '.git').exists() and shutil.which('git'):
             versions['git_head'] = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
         write_json(output / 'converter.json', versions)
-        apk = folder / 'input.apk'
+        apk = self._input_apk(run, folder)
+        mode = run.get('mode', 'strict')
         inspect = output / 'inspection'
-        code = self.command(run, folder, output, 'inspect', ['inspect', apk, '--out', inspect], 180)
+        inspect_args = ['inspect', apk, '--out', inspect]
+        if mode == 'hybrid':
+            inspect_args.append('--deep')
+        code = self.command(run, folder, output, 'inspect', inspect_args, 360 if mode == 'hybrid' else 180)
         report = read_json(inspect / 'inspection.json')
         if report['source']['sha256'] != run['sha256']:
             raise ValueError('预检报告的 APK 哈希不匹配。')
+        if mode == 'hybrid':
+            if report.get('inspection_status') == 'blocked' and not report.get('manifest') and not report.get('dex_analysis'):
+                self.update(run, stage='inspect', result='blocked', diagnostics=report['diagnostics'],
+                            files={'inspection': (inspect / 'inspection.json').relative_to(folder).as_posix()})
+                return
+            mf = report.get('manifest') if isinstance(report.get('manifest'), dict) else {}
+            dex = report.get('dex_analysis') if isinstance(report.get('dex_analysis'), dict) else {}
+            elf = report.get('elf_analysis') if isinstance(report.get('elf_analysis'), dict) else {}
+            deep_summary = {
+                'package_name': mf.get('package'),
+                'activities': len(mf.get('activities', [])),
+                'services': len(mf.get('services', [])),
+                'receivers': len(mf.get('receivers', [])),
+                'providers': len(mf.get('providers', [])),
+                'permissions': len(mf.get('permissions', [])),
+                'dex_files': dex.get('dex_count', 0),
+                'total_classes': dex.get('total_defined_classes', 0),
+                'app_classes': dex.get('application_classes', 0),
+                'native_libraries': elf.get('total_so_files', len(elf.get('libraries', []))),
+                'native_engines': elf.get('detected_native_engines', []),
+                'jni_hooks': elf.get('total_jni_exports', 0),
+                'porting_mode': (report.get('porting_assessment') or {}).get('recommended_mode'),
+            }
+            self.update(run, stage='inspect', result='passed', diagnostics=report['diagnostics'],
+                        package=deep_summary.get('package_name') or run.get('package'),
+                        deep_summary=deep_summary,
+                        files={'inspection': (inspect / 'inspection.json').relative_to(folder).as_posix()})
+            self.update(run, stage='convert', result='running')
+            dest = output / 'conversion'
+            code = self.command(run, folder, output, 'convert', ['convert', apk, '--mode', 'hybrid', '--out', dest], 420)
+            conv_report = read_json(dest / 'report.json')
+            if conv_report.get('source_apk_sha256') != run['sha256']:
+                raise ValueError('转换报告的 APK 哈希不匹配。')
+            snapshot = output / 'conversion-report.json'
+            shutil.copyfile(dest / 'report.json', snapshot)
+            project = dest / 'harmony'
+            generated = bool(conv_report.get('native_project_generated')) and (project / 'MIGRATION_STATUS.json').is_file()
+            if bool(generated) != (code == 0):
+                raise ValueError('工程生成结果与命令退出码不一致。')
+            files = {'conversion': snapshot.relative_to(folder).as_posix()}
+            if (dest / 'migration-ir.json').is_file():
+                files['ir'] = (dest / 'migration-ir.json').relative_to(folder).as_posix()
+            if (project / 'migration-audit.json').is_file():
+                files['audit'] = (project / 'migration-audit.json').relative_to(folder).as_posix()
+            if (project / 'MIGRATION_AUDIT.md').is_file():
+                files['audit_md'] = (project / 'MIGRATION_AUDIT.md').relative_to(folder).as_posix()
+            project_digest = None
+            if generated:
+                archive = output / 'harmony-project.zip'
+                with zipfile.ZipFile(archive, 'x', zipfile.ZIP_DEFLATED) as zipped:
+                    for path in sorted(project.rglob('*')):
+                        if path.is_file():
+                            zipped.write(path, path.relative_to(project))
+                project_digest = sha256(archive)
+                files['project'] = archive.relative_to(folder).as_posix()
+            self.update(run, stage='convert', result='passed' if generated else 'blocked',
+                        diagnostics=conv_report.get('diagnostics', []),
+                        migration_mode=conv_report.get('migration_mode', 'hybrid_scaffold'),
+                        package=conv_report.get('package_name') or deep_summary.get('package_name'),
+                        project_sha256=project_digest, files=files)
+            return
         halted = report['inspection_status'] == 'blocked'
         if halted != (code == 2):
             raise ValueError('预检报告与命令结果不一致。')
@@ -245,7 +345,9 @@ class Workspace:
             project_digest = sha256(archive)
             files['project'] = archive.relative_to(folder).as_posix()
         self.update(run, stage='convert', result='passed' if generated else 'blocked',
-                    diagnostics=[*run['diagnostics'], *report['diagnostics']], package=ir['source'].get('package_name'),
+                    diagnostics=[*run['diagnostics'], *report['diagnostics']],
+                    migration_mode='strict_verified' if generated else 'strict_blocked',
+                    package=ir['source'].get('package_name'),
                     project_sha256=project_digest, files=files)
 
     def build(self, run, folder, output):

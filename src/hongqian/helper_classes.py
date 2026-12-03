@@ -1379,18 +1379,125 @@ class StatefulModelHelper:
         raise Unsupported(f"Unsupported method call in model helper: {q}.{node.member}")
 
 
+class BoundedWebViewClientHelper:
+    """Validated same-package android.webkit.WebViewClient subclass for local asset loading.
+
+    Only permits zero fields, optional empty zero-arg constructor, and an optional
+    shouldOverrideUrlLoading(WebView, String) that strictly delegates `webView.loadUrl(url); return true;`
+    or `return false;`. Any custom request interception, SSL override, or extra method blocks conversion.
+    """
+
+    def __init__(self, java_text, expected_package, package_name, ids, strings):
+        tree = javalang.parse.parse(java_text)
+        pkg = tree.package.name if tree.package else ""
+        if pkg != expected_package:
+            raise Unsupported("WebViewClient helper must belong to application package: " + pkg)
+        if len(tree.types) != 1 or not isinstance(tree.types[0], J.ClassDeclaration):
+            raise Unsupported("WebViewClient helper file must contain one class")
+        cls = tree.types[0]
+        self.imports = tree.imports
+        if not cls.extends or not self._resolves_type(cls.extends, "android.webkit.WebViewClient"):
+            raise Unsupported("Class is not a direct android.webkit.WebViewClient subclass: " + cls.name)
+        if cls.implements:
+            raise Unsupported("WebViewClient helper must not implement interfaces: " + cls.name)
+        if cls.fields or any(not isinstance(it, (J.ConstructorDeclaration, J.MethodDeclaration)) for it in cls.body):
+            raise Unsupported("WebViewClient helper must not declare fields or nested types: " + cls.name)
+        if len(cls.constructors) > 1:
+            raise Unsupported("WebViewClient helper supports at most one zero-arg constructor: " + cls.name)
+        for ctor in cls.constructors:
+            if ctor.parameters or ctor.throws or ctor.type_parameters or "private" in ctor.modifiers:
+                raise Unsupported("WebViewClient helper constructor must be accessible zero-arg: " + cls.name)
+            for stmt in ctor.body or []:
+                if (isinstance(stmt, J.StatementExpression)
+                        and isinstance(stmt.expression, J.ExplicitConstructorInvocation)
+                        and stmt.expression.member == "super" and not stmt.expression.arguments):
+                    continue
+                raise Unsupported("WebViewClient helper constructor body must be empty: " + cls.name)
+        if len(cls.methods) > 1:
+            raise Unsupported("WebViewClient helper supports at most one shouldOverrideUrlLoading override: " + cls.name)
+        self.name = cls.name
+        self.is_value_class = False
+        self.is_webview_client = True
+        self.optional_methods = set()
+        self.methods = {}
+        self.used_methods = set()
+        self.used = False
+        for method in cls.methods:
+            if method.name != "shouldOverrideUrlLoading":
+                raise Unsupported("Unsupported WebViewClient override: " + method.name)
+            self._validate_should_override(method)
+            self.methods[method.name] = method
+
+    def mark_used(self):
+        self.used = True
+        self.used_methods.update(self.methods.keys())
+
+    def _resolves_type(self, reference, qualified):
+        if not isinstance(reference, J.ReferenceType) or reference.dimensions:
+            return False
+        name = PureStaticHelper._type_name(reference)
+        if "." in name:
+            return name == qualified
+        simple = qualified.rsplit(".", 1)[1]
+        if name != simple:
+            return False
+        explicit = {i.path for i in self.imports if not i.static and not i.wildcard and i.path.rsplit(".", 1)[1] == simple}
+        if explicit:
+            return explicit == {qualified}
+        return any(not i.static and i.wildcard and i.path == qualified.rsplit(".", 1)[0] for i in self.imports)
+
+    def _java_lang_name(self, simple):
+        explicit = {i.path for i in self.imports if not i.static and not i.wildcard and i.path.rsplit(".", 1)[-1] == simple}
+        return not explicit or explicit == {"java.lang." + simple}
+
+    def _validate_should_override(self, method):
+        if (method.modifiers - {"public"} or method.throws or method.type_parameters
+                or not isinstance(method.return_type, J.BasicType) or method.return_type.name != "boolean"
+                or method.return_type.dimensions or len(method.parameters) != 2
+                or any(p.varargs or p.annotations for p in method.parameters)
+                or method.body is None):
+            raise Unsupported("Unsupported shouldOverrideUrlLoading signature")
+        p_web, p_url = method.parameters
+        if not self._resolves_type(p_web.type, "android.webkit.WebView"):
+            raise Unsupported("shouldOverrideUrlLoading first parameter must be android.webkit.WebView")
+        if (not isinstance(p_url.type, J.ReferenceType) or p_url.type.dimensions
+                or PureStaticHelper._type_name(p_url.type) not in {"String", "java.lang.String"}
+                or not self._java_lang_name("String")):
+            raise Unsupported("shouldOverrideUrlLoading second parameter must be String")
+        body = list(method.body)
+        if (len(body) == 1 and isinstance(body[0], J.ReturnStatement)
+                and isinstance(body[0].expression, J.Literal) and body[0].expression.value == "false"):
+            return
+        if len(body) == 2:
+            s0, s1 = body
+            if (isinstance(s0, J.StatementExpression) and isinstance(s0.expression, J.MethodInvocation)
+                    and s0.expression.qualifier == p_web.name and s0.expression.member == "loadUrl"
+                    and len(s0.expression.arguments) == 1 and not s0.expression.selectors and not s0.expression.type_arguments
+                    and isinstance(s0.expression.arguments[0], J.MemberReference)
+                    and not s0.expression.arguments[0].qualifier and not s0.expression.arguments[0].selectors
+                    and not s0.expression.arguments[0].prefix_operators and not s0.expression.arguments[0].postfix_operators
+                    and s0.expression.arguments[0].member == p_url.name
+                    and isinstance(s1, J.ReturnStatement) and isinstance(s1.expression, J.Literal)
+                    and s1.expression.value == "true"):
+                return
+        raise Unsupported("shouldOverrideUrlLoading only supports direct webView.loadUrl(url); return true; or return false;")
+
+
 def load_helper_class(java_text, expected_package, package_name, ids, strings):
-    """Load PureStaticHelper (stateless), PureValueHelper (immutable), or StatefulModelHelper (bounded shared model)."""
+    """Load PureStaticHelper (stateless), PureValueHelper (immutable), StatefulModelHelper, or BoundedWebViewClientHelper."""
     tree = javalang.parse.parse(java_text)
-    if len(tree.types) == 1 and isinstance(tree.types[0], J.ClassDeclaration) and tree.types[0].constructors:
-        try:
-            return PureValueHelper(java_text, expected_package, package_name, ids, strings)
-        except Unsupported as value_exc:
-            cls = tree.types[0]
-            if len(cls.constructors) == 1 and len(cls.constructors[0].parameters) <= 1 and not cls.extends and not cls.implements:
-                try:
-                    return StatefulModelHelper(java_text, expected_package, package_name, ids, strings)
-                except Unsupported:
-                    pass
-            raise value_exc
+    if len(tree.types) == 1 and isinstance(tree.types[0], J.ClassDeclaration):
+        cls = tree.types[0]
+        if cls.extends is not None:
+            return BoundedWebViewClientHelper(java_text, expected_package, package_name, ids, strings)
+        if cls.constructors:
+            try:
+                return PureValueHelper(java_text, expected_package, package_name, ids, strings)
+            except Unsupported as value_exc:
+                if len(cls.constructors) == 1 and len(cls.constructors[0].parameters) <= 1 and not cls.extends and not cls.implements:
+                    try:
+                        return StatefulModelHelper(java_text, expected_package, package_name, ids, strings)
+                    except Unsupported:
+                        pass
+                raise value_exc
     return PureStaticHelper(java_text, expected_package, package_name, ids, strings)

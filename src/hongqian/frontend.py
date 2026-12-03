@@ -18,7 +18,7 @@ import javalang
 from javalang import tree as J
 from .decimal_math import parse_decimal_format_pattern
 from .helper_classes import PureStaticHelper, StatefulModelHelper, load_helper_class, parse_scalar_literal, validate_build_config
-from .semantics import IDENTIFIER, Unsupported, expression_type, validate_ir, validate_store_name, widgets
+from .semantics import IDENTIFIER, Unsupported, expression_type, validate_asset_relpath, validate_ir, validate_store_name, widgets
 
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 ROOT = Path(__file__).resolve().parents[2]
@@ -84,6 +84,7 @@ class Translator:
         self.decimal_formats = {}
         self.inner_focus_classes = {}
         self.local_focus_listeners = {}
+        self.local_web_settings = {}
         self.widget_params = {}
         self.editable_params = {}
         self.expr_params = {}
@@ -112,6 +113,8 @@ class Translator:
         self.used_toast = False
         self.used_external_view_intent = False
         self.used_list_text_filter = False
+        self.used_webview = False
+        self.used_webview_settings_approx = False
         self.ids = {}
         public = resources / "res/values/public.xml"
         if public.exists():
@@ -188,7 +191,15 @@ class Translator:
         for name in ("TextView", "EditText", "Button", "NumberPicker", "SeekBar", "ListView"):
             if self.resolves_type(reference, "android.widget." + name):
                 return name
-        raise Unsupported("Widget type must resolve to android.widget.TextView/EditText/Button/NumberPicker/SeekBar/ListView")
+        if self.resolves_type(reference, "android.webkit.WebView"):
+            return "WebView"
+        raise Unsupported("Widget type must resolve to android.widget.TextView/EditText/Button/NumberPicker/SeekBar/ListView or android.webkit.WebView")
+
+    def is_web_settings_type(self, reference):
+        return self.resolves_type(reference, "android.webkit.WebSettings")
+
+    def is_webview_client_type(self, reference):
+        return self.resolves_type(reference, "android.webkit.WebViewClient")
 
     def is_shared_prefs_type(self, reference):
         return self.resolves_type(reference, "android.content.SharedPreferences")
@@ -233,6 +244,7 @@ class Translator:
             "android.view.View", "android.widget.TextView",
             "android.widget.EditText", "android.widget.Button",
             "android.widget.NumberPicker", "android.widget.SeekBar", "android.widget.ListView",
+            "android.webkit.WebView",
         ):
             if self.resolves_type(reference, qualified):
                 return True
@@ -453,6 +465,7 @@ class Translator:
         allowed = {
             "TextView": {"text", "button", "input"}, "EditText": {"input"}, "Button": {"button"},
             "NumberPicker": {"picker"}, "SeekBar": {"slider"}, "ListView": {"list"},
+            "WebView": {"webview"},
         }
         if ident not in controls or controls[ident]["type"] not in allowed.get(cast_type, set()):
             raise Unsupported("findViewById binding/cast does not match layout widget")
@@ -573,6 +586,7 @@ class Translator:
                 "RelativeLayout": "column", "GridLayout": "column", "ScrollView": "column",
                 "TextView": "text", "EditText": "input", "Button": "button",
                 "NumberPicker": "picker", "SeekBar": "slider", "ListView": "list",
+                "WebView": "webview",
             }
             if e.tag not in types:
                 raise Unsupported("Unsupported layout widget: " + e.tag)
@@ -594,6 +608,8 @@ class Translator:
                 result = {"type": "slider", "id": ident, "min": 0, "max": 100, "initial": 0}
             elif t == "list":
                 result = {"type": "list", "id": ident}
+            elif t == "webview":
+                result = {"type": "webview", "id": ident, "js_enabled": False, "dom_storage": False, "file_access": True, "media_gesture": True}
             else:
                 result = {"type": t, "id": ident, "text": text}
             allowed = {"id", "orientation", "layout_width", "layout_height", "text", "onClick"}
@@ -1422,6 +1438,18 @@ class Translator:
         return result
 
     def bind_widget(self, value, declared):
+        allowed = {
+            "TextView": {"text", "button", "input"}, "EditText": {"input"}, "Button": {"button"},
+            "NumberPicker": {"picker"}, "SeekBar": {"slider"}, "ListView": {"list"},
+            "WebView": {"webview"},
+        }
+        if (isinstance(value, J.MemberReference) and value.qualifier in {None, ""}
+                and not value.selectors and not value.prefix_operators and not value.postfix_operators
+                and value.member in self.local_bindings):
+            ident = self.local_bindings[value.member]
+            if widgets(self.page)[ident]["type"] not in allowed[declared]:
+                raise Unsupported("Local widget binding does not match declared field type")
+            return ident
         if self.is_list_activity and declared == "ListView":
             lv_call = self.direct_activity_call(value)
             if lv_call is not None and self.plain_call(lv_call, "getListView", 0):
@@ -1437,10 +1465,6 @@ class Translator:
             cast = self.widget_type(value.type)
             value = value.expression
         ident = self.lookup_widget(value, cast)
-        allowed = {
-            "TextView": {"text", "button", "input"}, "EditText": {"input"}, "Button": {"button"},
-            "NumberPicker": {"picker"}, "SeekBar": {"slider"}, "ListView": {"list"},
-        }
         if widgets(self.page)[ident]["type"] not in allowed[declared]:
             raise Unsupported("findViewById declaration does not match layout widget")
         return ident
@@ -1907,12 +1931,72 @@ class Translator:
     def _check_name_free(self, name):
         if (name in self.states or name in self.field_types or name in self.pref_fields
                 or name in self.decimal_formats or name in self.local_decimal_formats
-                or name in self.local_focus_listeners
+                or name in self.local_focus_listeners or name in self.local_web_settings
                 or name in self.local_bindings or name in self.local_prefs or name in self.local_editors
                 or name in self.local_intents or name in self.widget_params or name in self.editable_params
                 or name in self.local_resources or name in self.local_arrays or name in self.local_scalars
                 or name == getattr(self, "startup_parameter", None)):
             raise Unsupported("Invalid or shadowing local variable: " + name)
+
+    def _apply_web_setting(self, ident, call):
+        ctrl = widgets(self.page)[ident]
+        if ctrl["type"] != "webview":
+            raise Unsupported("WebSettings target is not a WebView")
+        if call.type_arguments or call.selectors or len(call.arguments) != 1:
+            raise Unsupported("Unsupported WebSettings method call: " + str(call.member))
+        m = call.member
+        if m in {"setJavaScriptEnabled", "setDomStorageEnabled", "setAllowFileAccess",
+                 "setMediaPlaybackRequiresUserGesture", "setDatabaseEnabled",
+                 "setBuiltInZoomControls", "setDisplayZoomControls", "setSupportZoom",
+                 "setLoadWithOverviewMode", "setUseWideViewPort"}:
+            bt, bv = parse_scalar_literal(call.arguments[0])
+            if bt != "bool":
+                raise Unsupported(f"WebSettings.{m} requires boolean literal")
+            if m == "setJavaScriptEnabled":
+                ctrl["js_enabled"] = bv
+            elif m == "setDomStorageEnabled":
+                ctrl["dom_storage"] = bv
+            elif m == "setAllowFileAccess":
+                ctrl["file_access"] = bv
+            elif m == "setMediaPlaybackRequiresUserGesture":
+                ctrl["media_gesture"] = bv
+            elif m == "setDatabaseEnabled":
+                ctrl["dom_storage"] = ctrl["dom_storage"] or bv
+                self.used_webview_settings_approx = True
+            else:
+                self.used_webview_settings_approx = True
+            return
+        if m == "setCacheMode":
+            self.const_int(call.arguments[0])
+            self.used_webview_settings_approx = True
+            return
+        raise Unsupported("Unsupported WebSettings configuration method: " + m)
+
+    def _validate_webview_client_arg(self, arg):
+        if (not isinstance(arg, J.ClassCreator) or arg.qualifier or arg.body
+                or arg.arguments or arg.selectors or arg.prefix_operators
+                or arg.postfix_operators or arg.constructor_type_arguments):
+            raise Unsupported("WebView.setWebViewClient requires new WebViewClient() or validated local WebViewClient helper")
+        if self.is_webview_client_type(arg.type):
+            return
+        if isinstance(arg.type, J.ReferenceType) and not arg.type.dimensions and not arg.type.arguments:
+            cname = self.type_name(arg.type)
+            helper = self.helpers.get(cname)
+            if helper is not None and getattr(helper, "is_webview_client", False):
+                helper.mark_used()
+                return
+        raise Unsupported("Unsupported custom WebViewClient implementation")
+
+    def _parse_asset_url(self, arg):
+        url = self.const_string(arg)
+        prefix = "file:///android_asset/"
+        if not url.startswith(prefix):
+            raise Unsupported("Strict WebView only supports local file:///android_asset/ URLs, got: " + url)
+        rel = validate_asset_relpath(url[len(prefix):].lstrip("/"))
+        asset_file = self.resources / "assets" / rel
+        if not asset_file.is_file():
+            raise Unsupported("WebView loadUrl references missing local asset: " + rel)
+        return rel
 
     def statements(self, statements, startup=False, top_level=True):
         operations = []
@@ -1925,6 +2009,7 @@ class Translator:
         saved_local_dfs = dict(self.local_decimal_formats)
         saved_widget_params = dict(self.widget_params)
         saved_focus_listeners = dict(self.local_focus_listeners)
+        saved_web_settings = dict(self.local_web_settings)
         owned_editors = []
         owned_intents = []
         try:
@@ -1975,6 +2060,17 @@ class Translator:
                             if d.dimensions or call is None or not self.plain_call(call, "getResources", 0):
                                 raise Unsupported("Only getResources() Resources local is supported")
                             self.local_resources.add(d.name)
+                        continue
+                    if startup and top_level and self.is_web_settings_type(statement.type):
+                        for d in statement.declarators:
+                            self._check_name_free(d.name)
+                            if d.dimensions or d.initializer is None:
+                                raise Unsupported("WebSettings local requires webView.getSettings() initializer")
+                            w_id, w_calls = self.widget_receiver(d.initializer)
+                            if (widgets(self.page)[w_id]["type"] != "webview" or len(w_calls) != 1
+                                    or not self.plain_call(w_calls[0], "getSettings", 0) or w_calls[0].qualifier not in {None, ""}):
+                                raise Unsupported("WebSettings local must come from webView.getSettings()")
+                            self.local_web_settings[d.name] = w_id
                         continue
                     if startup and self.is_string_array_type(statement.type):
                         for d in statement.declarators:
@@ -2173,6 +2269,11 @@ class Translator:
                     continue
                 if call is not None and call.member in self.methods and (not startup or self.layout_seen):
                     operations.extend(self.expand_helper(call))
+                    continue
+                if isinstance(n, J.MethodInvocation) and n.qualifier in self.local_web_settings:
+                    if not startup or not top_level:
+                        raise Unsupported("WebSettings configuration must be top-level in onCreate")
+                    self._apply_web_setting(self.local_web_settings[n.qualifier], n)
                     continue
                 if isinstance(n, J.MethodInvocation) and n.qualifier in self.local_intents:
                     iname = n.qualifier
@@ -2399,6 +2500,28 @@ class Translator:
                 if (len(calls) == 1 and self.plain_call(calls[0], "setText", 1)
                         and calls[0].qualifier in (None, "")):
                     operations.append({"op": "set_text", "target": ident, "expr": self.expr(calls[0].arguments[0])})
+                elif (widgets(self.page)[ident]["type"] == "webview" and len(calls) == 2
+                        and self.plain_call(calls[0], "getSettings", 0) and calls[0].qualifier in (None, "")
+                        and isinstance(calls[1], J.MethodInvocation)):
+                    if not startup or not top_level:
+                        raise Unsupported("WebSettings configuration must be top-level in onCreate")
+                    self._apply_web_setting(ident, calls[1])
+                elif (widgets(self.page)[ident]["type"] == "webview" and len(calls) == 1
+                        and self.plain_call(calls[0], "setWebViewClient", 1) and calls[0].qualifier in (None, "")):
+                    if not startup or not top_level:
+                        raise Unsupported("WebView.setWebViewClient must be top-level in onCreate")
+                    self._validate_webview_client_arg(calls[0].arguments[0])
+                elif (widgets(self.page)[ident]["type"] == "webview" and len(calls) == 1
+                        and self.plain_call(calls[0], "loadUrl", 1) and calls[0].qualifier in (None, "")):
+                    rel_asset = self._parse_asset_url(calls[0].arguments[0])
+                    ctrl = widgets(self.page)[ident]
+                    self.used_webview = True
+                    if startup and top_level:
+                        if "entry_asset" in ctrl:
+                            raise Unsupported("Multiple startup WebView.loadUrl calls are unsupported")
+                        ctrl["entry_asset"] = rel_asset
+                    else:
+                        operations.append({"op": "web_load", "target": ident, "asset": rel_asset})
                 else:
                     raise Unsupported("Unsupported call or statement")
             for ed_name in owned_editors:
@@ -2418,6 +2541,7 @@ class Translator:
             self.local_decimal_formats = saved_local_dfs
             self.widget_params = saved_widget_params
             self.local_focus_listeners = saved_focus_listeners
+            self.local_web_settings = saved_web_settings
 
     def _collect_listener_helper_calls(self, cls):
         """Record Activity helper calls made from anonymous listeners and validated inner listener classes."""
@@ -2761,6 +2885,37 @@ class Translator:
         self.reject_variable_use(back_stmts, eparam)
         self.page["on_back"] = self.statements(back_stmts, startup=False)
 
+    def _translate_on_back_pressed(self, method):
+        if (method.modifiers != {"public"} or method.return_type is not None or method.parameters
+                or method.throws or method.type_parameters or not method.body or len(method.body) != 1
+                or not isinstance(method.body[0], J.IfStatement)):
+            raise Unsupported("onBackPressed only supports bounded WebView canGoBack/goBack/super.onBackPressed pattern")
+        if_stmt = method.body[0]
+        if if_stmt.else_statement is None:
+            raise Unsupported("onBackPressed WebView pattern requires else super.onBackPressed()")
+        ident, cond_calls = self.widget_receiver(if_stmt.condition)
+        if (widgets(self.page)[ident]["type"] != "webview" or len(cond_calls) != 1
+                or not self.plain_call(cond_calls[0], "canGoBack", 0) or cond_calls[0].qualifier not in {None, ""}):
+            raise Unsupported("onBackPressed condition must be webView.canGoBack()")
+        then_stmts = if_stmt.then_statement.statements if isinstance(if_stmt.then_statement, J.BlockStatement) else [if_stmt.then_statement]
+        else_stmts = if_stmt.else_statement.statements if isinstance(if_stmt.else_statement, J.BlockStatement) else [if_stmt.else_statement]
+        if len(then_stmts) != 1 or not isinstance(then_stmts[0], J.StatementExpression):
+            raise Unsupported("onBackPressed then branch must be a single webView.goBack() statement")
+        go_id, go_calls = self.widget_receiver(then_stmts[0].expression)
+        if (go_id != ident or len(go_calls) != 1
+                or not self.plain_call(go_calls[0], "goBack", 0) or go_calls[0].qualifier not in {None, ""}):
+            raise Unsupported("onBackPressed then branch must call goBack() on the same WebView")
+        if (len(else_stmts) != 1 or not isinstance(else_stmts[0], J.StatementExpression)
+                or not isinstance(else_stmts[0].expression, J.SuperMethodInvocation)):
+            raise Unsupported("onBackPressed else branch must call super.onBackPressed()")
+        sup = else_stmts[0].expression
+        if (sup.member != "onBackPressed" or sup.arguments or sup.qualifier or sup.selectors
+                or sup.prefix_operators or sup.postfix_operators):
+            raise Unsupported("onBackPressed else branch must be plain super.onBackPressed()")
+        if "on_back" in self.page:
+            raise Unsupported("Multiple back-key overrides (onKeyDown + onBackPressed) are unsupported")
+        self.page["on_back"] = [{"op": "web_go_back_or_exit", "target": ident}]
+
     def translate(self, java):
         tree = javalang.parse.parse(java)
         self.imports = tree.imports
@@ -2904,6 +3059,10 @@ class Translator:
         if "onKeyDown" in methods:
             kd = methods.pop("onKeyDown")
             self._translate_on_key_down(kd)
+
+        if "onBackPressed" in methods:
+            bp = methods.pop("onBackPressed")
+            self._translate_on_back_pressed(bp)
 
         if self.implements_seekbar_listener:
             for noop_name in ("onStartTrackingTouch", "onStopTrackingTouch"):
@@ -3058,6 +3217,16 @@ class Translator:
                 "LIST_TEXT_FILTER_IGNORED",
                 "Android ListView.setTextFilterEnabled(...) keyboard type-to-filter hint is omitted on HarmonyOS List.",
             )
+        if self.used_webview:
+            self._warn_once(
+                "WEBVIEW_EMBEDDED_RUNTIME",
+                "Migrated local assets/ WebView host to HarmonyOS @kit.ArkWeb (Web + resources/rawfile); in-page HTML/CSS/JavaScript runtime behavior executes inside ArkWeb and is not verified by the host Java IR interpreter.",
+            )
+        if self.used_webview_settings_approx:
+            self._warn_once(
+                "WEBVIEW_SETTINGS_APPROXIMATED",
+                "Auxiliary Android WebSettings display/zoom/cache hints are approximated by HarmonyOS ArkWeb defaults.",
+            )
         if self.used_locale_decimal_format or any(getattr(h, "used_locale_format", False) for h in self.helpers.values()):
             self._warn_once(
                 "LOCALE_US_DECIMAL_FORMAT",
@@ -3095,14 +3264,27 @@ def validate_manifest_contract(app, activity, *, is_entry=True):
                       "showForAllUsers", "showWhenLocked", "inheritShowWhenLocked", "turnScreenOn"):
         if activity.get(ANDROID + attribute, "false") != "false":
             raise Unsupported("Activity " + attribute + " lifecycle is unsupported")
-    flags = {"single_instance": False, "custom_intent_filter": False}
+    flags = {"single_instance": False, "custom_intent_filter": False, "orientation": "unspecified"}
+    orient_map = {
+        "unspecified": "unspecified", "-1": "unspecified",
+        "landscape": "landscape", "0": "landscape",
+        "portrait": "portrait", "1": "portrait",
+        "fullSensor": "auto_rotation", "10": "auto_rotation",
+        "sensorLandscape": "auto_rotation_landscape", "6": "auto_rotation_landscape",
+        "userLandscape": "auto_rotation_landscape", "11": "auto_rotation_landscape",
+        "sensorPortrait": "auto_rotation_portrait", "7": "auto_rotation_portrait",
+        "userPortrait": "auto_rotation_portrait", "12": "auto_rotation_portrait",
+    }
     for attribute, defaults in (("launchMode", {"standard", "0"}),
                                 ("documentLaunchMode", {"none", "0"}),
                                 ("configChanges", {"", "0"}),
                                 ("screenOrientation", {"unspecified", "-1"})):
         if ANDROID + attribute in activity.attrib and activity.get(ANDROID + attribute) not in defaults:
-            if attribute == "launchMode" and not is_entry and activity.get(ANDROID + attribute) in {"singleInstance", "3"}:
+            raw_val = activity.get(ANDROID + attribute)
+            if attribute == "launchMode" and not is_entry and raw_val in {"singleInstance", "3"}:
                 flags["single_instance"] = True
+            elif attribute == "screenOrientation" and raw_val in orient_map:
+                flags["orientation"] = orient_map[raw_val]
             else:
                 raise Unsupported("Activity " + attribute + " requires lifecycle migration")
     if not is_entry:
@@ -3181,16 +3363,32 @@ def analyze_decoded(decoded, sha="test-only"):
                     if e.tag == "string" and "name" in e.attrib:
                         strings[e.attrib["name"]] = unescape_android_xml_text("".join(e.itertext()))
 
+        raw_app_label = app.get(ANDROID + "label", "")
+        if raw_app_label.startswith("@string/"):
+            app_label = strings.get(raw_app_label.split("/", 1)[1], "")
+        elif raw_app_label and not raw_app_label.startswith("@"):
+            app_label = raw_app_label
+        else:
+            app_label = ""
+        if app_label and len(app_label) <= 40 and all(ord(c) >= 32 for c in app_label):
+            ir["source"]["app_label"] = app_label
+
         declared = []
         seen_ids = set()
         page_targets = {}
         any_single_instance = False
         any_custom_intent_filter = False
+        app_orientation = "unspecified"
         for elem in activities:
             is_entry = elem is entry_elem
             mflags = validate_manifest_contract(app, elem, is_entry=is_entry)
             any_single_instance = any_single_instance or mflags["single_instance"]
             any_custom_intent_filter = any_custom_intent_filter or mflags["custom_intent_filter"]
+            orient = mflags["orientation"]
+            if orient != "unspecified":
+                if app_orientation not in {"unspecified", orient}:
+                    raise Unsupported("Conflicting per-Activity screenOrientation values require per-page orientation support")
+                app_orientation = orient
             qual = _resolve_activity_name(elem.attrib[ANDROID + "name"], package)
             simple = qual.rsplit(".", 1)[-1]
             if not IDENTIFIER.fullmatch(simple) or simple in seen_ids:
@@ -3313,9 +3511,42 @@ def analyze_decoded(decoded, sha="test-only"):
             })
 
         for helper in helpers.values():
+            if getattr(helper, "is_webview_client", False):
+                if not getattr(helper, "used", False):
+                    raise Unsupported("Unreferenced WebViewClient helper class requires analysis: " + helper.name)
+                continue
             required_helper_methods = set(helper.methods) - getattr(helper, "optional_methods", set())
             if not helper.used_methods or not (required_helper_methods <= helper.used_methods):
                 raise Unsupported("Unreferenced helper class or methods require analysis: " + helper.name)
+
+        if app_orientation != "unspecified":
+            ir["orientation"] = app_orientation
+
+        all_pages_for_wv = ir["pages"] if "pages" in ir else [ir]
+        webview_nodes = [
+            w for p in all_pages_for_wv for w in widgets(p).values() if w["type"] == "webview"
+        ]
+        if webview_nodes:
+            for wv in webview_nodes:
+                if "entry_asset" not in wv:
+                    raise Unsupported("WebView widget must load a verified local file:///android_asset/ entry URL in onCreate: " + wv["id"])
+            assets_root = resources / "assets"
+            if not assets_root.is_dir():
+                raise Unsupported("WebView APK missing decoded resources/assets directory")
+            rawfile_assets = []
+            total_asset_bytes = 0
+            for af in sorted(p for p in assets_root.rglob("*") if p.is_file()):
+                rel = validate_asset_relpath(af.relative_to(assets_root).as_posix())
+                data = af.read_bytes()
+                total_asset_bytes += len(data)
+                if len(rawfile_assets) >= 500 or total_asset_bytes > 50 * 1024 * 1024:
+                    raise Unsupported("WebView assets/ exceeds strict rawfile budget (<=500 files, <=50 MiB)")
+                rawfile_assets.append({
+                    "path": rel,
+                    "bytes": len(data),
+                    "sha256": hashlib.sha256(data).hexdigest(),
+                })
+            ir["rawfile_assets"] = rawfile_assets
 
         ir["status"] = "supported"
         validate_ir(ir)

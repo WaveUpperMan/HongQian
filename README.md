@@ -1,17 +1,17 @@
 # 鸿迁 HongQian
 
-**APK 输入的受限 Android → 原生鸿蒙迁移与行为验证原型。**
+**APK 输入的双模式 Android → 原生鸿蒙（ArkTS/ArkUI/NDK）迁移与验证平台。**
 
-本项目用于2026年操作系统设计赛华东区域赛鸿蒙专项的前期技术验证。
-输入是 APK，转换器不读取原始 Android 工程，也不根据包名选择人工重写模板。
-当前仅支持一个很小的传统 View / Java 逻辑子集；不具备通用安卓兼容能力。
+本项目用于2026年操作系统设计赛华东区域赛鸿蒙专项。输入仅为 APK，转换器不读取原始 Android 工程，也不根据包名套人工重写模板：
+- **严格等价模式（`--mode strict`，默认）**：针对受限 Java View / 多页面 / 本地存储 / 本地离线 WebView 子集做确定性转换，未知用法一律失闭（fail-closed）阻塞，并支持宿主机与鸿蒙模拟器闭环验证。
+- **全面分层模式（`inspect --deep` / `convert --mode hybrid`）**：面向 **2 GB+ 商业包、MultiDEX、AndroidX/Kotlin 与 JNI `.so` 原生库**，流式解码二进制 AXML 清单、MultiDEX 类/SDK/API 映射与 ELF32/ELF64 原生依赖矩阵，生成可编译的鸿蒙 Stage-Model ArkUI 多页导航看板 + NDK `CMakeLists.txt` / C++ 桥接脚手架（显式标注 `migration_mode: "hybrid_scaffold"`、`strict_equivalence_verified: false`，绝不将脚手架冒充等价移植）。
 
 ## 在本机打开迁移操作台
 
 在已配置的 Windows 工作区双击 [启动鸿迁操作台.cmd](启动鸿迁操作台.cmd)，浏览器会打开本机页面。也可以运行 `.venv/Scripts/python.exe scripts/workbench.py`。队员首次配置可参阅[工具链说明](docs/toolchain.md)。
 
-1. 把单个 APK 拖进页面或点“选择 APK”。预检检查 ZIP、DEX、JNI，随后转换器分析界面和业务逻辑。遇到阻塞时打开诊断和报告即可定位原因。
-2. 生成成功后可下载完整鸿蒙工程，也可点“构建 HAP”。构建使用本次生成的工程压缩包，并核对输入和输出的 SHA-256。
+1. 选择 **严格等价模式 (Strict)** 或 **全面分层模式 (Hybrid)**；浏览器直传支持 ≤100 MiB 的 APK，**2 GB+ 商业大包** 可通过下方“本机大包直接导入”输入本机路径直接流式分析（不拷贝原包）。
+2. 生成成功后可下载完整鸿蒙工程（及分层审计报告 `MIGRATION_AUDIT.md` / `migration-audit.json`），也可点“构建 HAP”。构建使用本次生成的工程压缩包，并核对输入和输出的 SHA-256。
 3. 启动已配置的本地模拟器，连接 HDC 后点“在模拟器启动”。安装和启动分别记录，确认目标应用窗口可见后才显示截图。行为用例另由案例验证器执行。
 
 默认地址为 `http://127.0.0.1:8766/`，当前机器的历史记录保存在 `D:/HarmonyTools/workbench/runs`。同一份 APK 每次导入都有独立目录，刷新页面或重开操作台可继续查看。修改监听端口、记录目录或模拟器目标可用 `--port`、`--runs`、`--target`。若提示设备未连接，可运行 `& 'D:/HarmonyTools/DevEco Studio/sdk/default/openharmony/toolchains/hdc.exe' tconn 127.0.0.1:10001` 后重试。
@@ -40,9 +40,11 @@
 - **真实外部开源 APK #2 — ND Filter 1.0**（F-Droid Archive，Apache-2.0）：原始 APK → 原生未签名 HAP → OpenHarmony 7.0.0.105 模拟器，**7 组 / 55 个界面状态（含 12 次切后台 `onPause`/`onPageHide` 与 13 次 `aa force-stop` 冷重启读回）通过**，主机端另验证全部 `55 × 15 = 825` 组计算网格 0 差异。
 - **真实外部开源 APK #3 — Rule of Three 1.0.1**（F-Droid Archive，Apache-2.0，`de.steinpfeffer.rdt_1.apk`）：覆盖 `GridLayout`/`Space`/`<requestFocus/>`、动态 `setEnabled`、`TextWatcher` 单位镜像与脏状态集合、`View.OnFocusChangeListener` 焦点格式化、US `DecimalFormat` 与不可变 `BigDecimal`/`MathContext.DECIMAL64` 辅助类；原始 APK → 原生未签名 HAP → OpenHarmony 7.0.0.105 模拟器，**5 组 / 43 个界面状态及 602 次控件 `enabled` 断言全部通过**（407 条 HDC 命令）。
 - **真实外部开源 APK #4（首个外部多页面 3-Activity 案例）— anDOF 1.3**（F-Droid Archive，GPL-3.0-only，`org.quovadit.apps.andof_9.apk`）：覆盖 3 个真实 Activity（`anDOF` / `Settings` 704 款相机列表 / `Lenses` 41 款镜头列表）、`SeekBar`、`ListActivity`/`ListView`、`res/menu/*.xml` 选项菜单、`onKeyDown(KEYCODE_BACK)` → `onBackPress()`、定焦镜头 `View.setVisibility` 动态显隐、`Toast`、共享有状态模型 `StatefulModelHelper` 与 `SharedPreferences("andof")` 跨页持久化；原始 APK → 原生未签名 HAP → OpenHarmony 7.0.0.105 模拟器，**5 组多页面轨迹 / 43 个界面状态、340 次文本断言、90 次可见性断言（含 6 次定焦隐藏）、3 次 `aa force-stop` 冷重启读回全部通过**（334 条 HDC 命令，43 份布局与 43 张 PNG 独立审计通过）。
+- **真实外部开源 APK #5（现代 Android 15 非计算器可玩游戏）— Block'Buster 1.6**（F-Droid Main，MIT，`org.asafonov.blockbuster_12.apk`，`targetSdk=35`）：通用实现受限本地离线 `WebView` + `assets/` → HarmonyOS `@kit.ArkWeb` `Web($rawfile(...))` + `resources/rawfile/` + `BoundedWebViewClientHelper` + `onBackPressed()` + 静态 `android:screenOrientation="landscape"` 映射（失闭拒绝远程 URL、`addJavascriptInterface`、`evaluateJavascript`、未引用 Client 与非法载荷）；原始 APK → 原生未签名 HAP（`336,184` 字节，SHA-256 `8ec1df67...`，含 9 份 SHA-256 校验通过的 HTML/JS/CSS/TTF/PNG/MP3 游戏资源）→ OpenHarmony 7.0.0.105 模拟器 **横屏（`2232×1320`）实测可玩打砖块对局通过**（`Score: 56` → `New High Score: 58`，DOM Storage 写入与系统返回键退出实测验证）。
+- **2.06 GB 商业 3D 音游全面分层迁移实测 — Arcaea 7.3.1c**（`moe.low.arc`，2.06 GB，MultiDEX + 16 个 C++ `.so`）：经 `inspect --deep` 流式解析出 12 Activity / 12 Service / 5 Receiver / 4 Provider / 20 权限 / 2 DEX 16,175 类（43 业务类 vs 14,405 第三方库类）/ 16 `.so` / 122 `Java_*` JNI 钩子 / 4 原生引擎（Cocos2d-x、FMOD、Crashlytics、DataStore）；经 `convert --mode hybrid` 生成 12 页 Stage-Model ArkUI 审计看板 + NDK `CMakeLists.txt` / C++ 桥接脚手架（显式声明 `migration_mode: "hybrid_scaffold"`、`strict_equivalence_verified: false`），经真实 Hvigor 6.26.9 编译出未签名 HAP（`140,288` 字节，SHA-256 `bf9c2858...`），并在 OpenHarmony 7.0.0.105 模拟器实测安装、启动、Overview/NDK/Routes Tab 切换与 `Page_FacebookActivity` 次级路由跳转。
 - **自建回归夹具（单列，不计入外部应用）**：`storage-note.apk`（本地存储 1 组 / 11 界面状态、4 次冷重启）与 `multipage-ledger.apk`（两页显式 `Intent` 传参 + `finish()`/`KEYCODE_BACK` + `onResume`/`onPageShow` + 跨页持久化，1 组 / 15 界面状态、2 次冷重启）均通过真实模拟器验收。
-- **本地浏览器操作台实测（`2026-12-02`）**：在 `http://127.0.0.1:8767/` 实测导入 **ND Filter 1.0**、**Rule of Three 1.0.1** 与 **multipage-ledger.apk**，全部完成预检、中文诊断核对、工程 ZIP 与未签名 HAP 下载哈希校验、模拟器可见窗口启动（`scope: emulator_window_visible`，与多步行为验收分开登记）及 `390×844` 窄屏无水平溢出核验。
-- 最新全套本地测试 **356 项通过**，原 7 组主机对照继续通过。来源、冻结预期、失败记录与复现命令见[ND Filter 1.0 案例说明](fixtures/external/nd_filter_10/README.md)、[Rule of Three 1.0.1 案例说明](fixtures/external/rule_of_three_101/README.md)、[anDOF 1.3 多页面案例说明](fixtures/external/andof_13/README.md)、[12月3日工作日志](records/2026-12-03/work-log.md)、[anDOF 1.3 证据索引](records/2026-12-03/ext4-multipage-evidence-index.json)与[12月2日工作日志](records/2026-12-02/work-log.md)。
+- **本地浏览器操作台实测**：支持 `Strict` / `Hybrid` 双模式切换与 `/api/runs/local` 本机大包路径导入（突破 100 MiB 上传限制）；此前在 `http://127.0.0.1:8767/` 实测导入 **ND Filter 1.0**、**Rule of Three 1.0.1** 与 **multipage-ledger.apk** 全部通过预检、中文诊断、下载哈希校验与模拟器可见窗口启动。
+- 最新全套本地测试 **370 项通过**（启用全部 3 份自建真实 DEX 回归 APK），原 7 组主机对照继续通过。来源、冻结预期、失败记录与复现命令见[ND Filter 1.0 案例说明](fixtures/external/nd_filter_10/README.md)、[Rule of Three 1.0.1 案例说明](fixtures/external/rule_of_three_101/README.md)、[anDOF 1.3 多页面案例说明](fixtures/external/andof_13/README.md)、[Block'Buster 1.6 游戏案例说明](fixtures/external/blockbuster_16/README.md)、[12月3日综合升级日志](records/2026-12-03/comprehensive-work-log.md)、[综合证据索引](records/2026-12-03/comprehensive-evidence-index.json)与[12月3日多页面工作日志](records/2026-12-03/work-log.md)。
 
 协作入口：[贡献指南](CONTRIBUTING.md)、[交接](HANDOFF.md)、[工作留痕](records/README.md)。
 团队私有仓库：[WaveUpperMan/HongQian](https://github.com/WaveUpperMan/HongQian)，仅所有者与受邀成员可访问；
@@ -99,10 +101,18 @@ build验证编译，模拟器脚本另存运行证据，record-emulator再核验
 后续独立语料和真实外部应用检查见[11月2日验证](docs/verification-20261102.md)，
 留痕入口为[records](records/README.md)。
 
-APK预检示例（预检没有阻塞也不等于可迁移）：
+APK预检与全面分层迁移示例（预检没有阻塞也不等于可严格等价迁移）：
 
 ```powershell
+# 严格预检（<= 100 MiB，单 DEX / 0 .so 边界检查）
 .\.venv\Scripts\python.exe -m hongqian inspect input.apk --out output\new-inspection
+
+# GB 级深度二进制分析（纯 Python 流式解析 AXML 清单 / MultiDEX / ELF .so 与 NDK 依赖矩阵）
+.\.venv\Scripts\python.exe -m hongqian inspect large_commercial.apk --deep --out output\deep-audit
+
+# 全面分层迁移脚手架（生成可编译 Stage-Model ArkUI 多页看板 + NDK CMake/C++ 桥接脚手架）
+.\.venv\Scripts\python.exe -m hongqian convert large_commercial.apk --mode hybrid --out output\hybrid-project
+.\.venv\Scripts\python.exe -m hongqian build output\hybrid-project\harmony
 ```
 
 ## 重建环境和样例
