@@ -1,0 +1,48 @@
+{
+  "date": "2026-12-03",
+  "repository": "WaveUpperMan/HongQian",
+  "scope": "GitHub Actions windows-latest host validation only; no HarmonyOS SDK build, signing, or device execution",
+  "feature_branch_runs": {
+    "feat/comprehensive-migration-engine": {
+      "run_id": 47041258100,
+      "head_sha": "5c6dab6",
+      "conclusion": "success",
+      "url": "https://github.com/WaveUpperMan/HongQian/actions/runs/47041258100",
+      "artifact_id": 15688820245,
+      "artifact_digest": "sha256:87a59cf79716af15a22a1d4a4ce78a9b2208cbca943f4d64e8d0a621424886fb",
+      "pytest_summary": "370 passed in 38.39s",
+      "pytest_log_sha256": "9b6b433f1be0bd74c8e4daec9aa6521002ce7d8ad61452824b89d98f2dc6d9b2",
+      "semantics_log_sha256": "c330d59d6f866a7b98e5f07ef388bc6d859c511e1eb95730c211c48493151bea",
+      "host_comparison": {
+        "scope": "HOST_ONLY: neither Android nor HarmonyOS device execution",
+        "trace_cases": 7,
+        "passed": true,
+        "real_device_comparison": false
+      }
+    }
+  },
+  "pull_request": {
+    "number": 3,
+    "url": "https://github.com/WaveUpperMan/HongQian/pull/3",
+    "head": "feat/comprehensive-migration-engine",
+    "base": "main",
+    "merge_commit": "e3451f310b614bbcf6eaa39d8d9e4cab53d56333"
+  },
+  "main_run": {
+    "run_id": 47041676180,
+    "head_sha": "e3451f310b614bbcf6eaa39d8d9e4cab53d56333",
+    "conclusion": "success",
+    "url": "https://github.com/WaveUpperMan/HongQian/actions/runs/47041676180",
+    "artifact_id": 15688546035,
+    "artifact_digest": "sha256:8597a4d1a29b3c1eca9c4fc6afe86f8e0ee18c4e9e11f967680a514a7eb45dc9",
+    "pytest_summary": "370 passed in 37.57s",
+    "pytest_log_sha256": "887447d991c0872de9be0026eb2c6fe282b05627bebabfc6275fe707451b972e",
+    "semantics_log_sha256": "6f6fd6fdbfbdff1c3c00595a7c65e6b09fea98948f29111bb24249029576f72d",
+    "host_comparison": {
+      "scope": "HOST_ONLY: neither Android nor HarmonyOS device execution",
+      "trace_cases": 7,
+      "passed": true,
+      "real_device_comparison": false
+    }
+  }
+}
