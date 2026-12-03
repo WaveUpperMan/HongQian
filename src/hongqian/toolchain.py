@@ -116,8 +116,25 @@ def _validate_hap(path, expected_bundle):
         bundle = module["app"].get("bundleName")
         if bundle != expected_bundle:
             raise ValueError("HAP bundle identity does not match the generated AppScope")
-        return {"entries": len(names), "bundle_name": bundle,
-                "compiled_bytecode_bytes": archive.getinfo("ets/modules.abc").file_size}
+        native_libs = []
+        for entry_name in sorted(names):
+            if entry_name.startswith("libs/") and entry_name.endswith(".so"):
+                blob = archive.read(entry_name)
+                if len(blob) < 52 or blob[:4] != b"\x7fELF":
+                    raise ValueError(f"HAP native library {entry_name} has invalid ELF magic")
+                parts = entry_name.split("/")
+                native_libs.append({
+                    "path": entry_name,
+                    "abi": parts[1] if len(parts) >= 3 else "unknown",
+                    "bytes": len(blob),
+                    "sha256": hashlib.sha256(blob).hexdigest(),
+                })
+        return {
+            "entries": len(names),
+            "bundle_name": bundle,
+            "compiled_bytecode_bytes": archive.getinfo("ets/modules.abc").file_size,
+            "compiled_native_libs": native_libs,
+        }
 
 
 def _update_status(project, result):
