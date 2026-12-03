@@ -204,7 +204,7 @@ function draw(run) {
   for (const k of run.files) {
     if (k === "screenshot") continue;
     const parts = k.split("_");
-    const expanded = parts.length === 2;
+    const expanded = parts.length === 2 && Boolean(stages[parts[0]] && labels[parts[1]]);
     const link = el("a", expanded ? stages[parts[0]] + " · " + labels[parts[1]] : labels[k] || k, "file");
     link.href = fileURL(run.id, k);
     link.download = "";

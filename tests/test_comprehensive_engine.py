@@ -553,3 +553,38 @@ def test_workbench_local_hybrid_run_and_http_boundary(tmp_path):
         assert ws.artifact(ident, "audit").is_file()
     finally:
         ws.pool.shutdown(wait=True)
+
+
+def test_verify_build_binding_supports_hybrid_audit_schema(tmp_path):
+    from verify_apk_case import sha256, verify_build_binding
+
+    apk = _write_synthetic_hybrid_apk(tmp_path / "hybrid_bind.apk")
+    expected_sha = sha256(apk)
+    out = tmp_path / "conv"
+    convert_hybrid(apk, out, compute_hash=True)
+    proj = out / "harmony"
+    app_cfg = json.loads((proj / "AppScope/app.json5").read_text(encoding="utf-8"))
+    bundle = app_cfg["app"]["bundleName"]
+
+    # Create a minimal structural unsigned HAP (module.json + PANDA bytecode)
+    hap = tmp_path / "entry-default-unsigned.hap"
+    with zipfile.ZipFile(hap, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("module.json", json.dumps({"app": {"bundleName": bundle}, "module": {"name": "entry"}}))
+        zf.writestr("ets/modules.abc", b"PANDA\x00\x00\x00" + b"\x00" * 32)
+
+    build_rec = {
+        "harmony_build": "passed_unsigned",
+        "project": str(proj),
+        "source_snapshot": {
+            "files": {
+                "AppScope/app.json5": sha256(proj / "AppScope/app.json5"),
+                "migration-audit.json": sha256(proj / "migration-audit.json"),
+            }
+        },
+        "artifacts": [{"path": str(hap), "sha256": sha256(hap), "signed": False}],
+    }
+    bound_bundle, bound_hap = verify_build_binding(proj, build_rec, expected_sha)
+    assert bound_bundle == bundle
+    assert bound_hap["sha256"] == sha256(hap)
+    with pytest.raises(ValueError, match="different source APK"):
+        verify_build_binding(proj, build_rec, "0" * 64)

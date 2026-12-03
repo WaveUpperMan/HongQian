@@ -293,7 +293,8 @@ def verify_build_binding(project, build, expected_apk_sha256):
         manifest_file = 'migration-ir.json'
     elif (project / 'migration-audit.json').is_file():
         audit = read_json(project / 'migration-audit.json')
-        if audit['source']['sha256'] != expected_apk_sha256:
+        audit_sha = ((audit.get('deep_inspection') or {}).get('source') or {}).get('sha256') or (audit.get('source') or {}).get('sha256')
+        if audit_sha != expected_apk_sha256:
             raise ValueError('Build project audit references a different source APK')
         manifest_file = 'migration-audit.json'
     else:
