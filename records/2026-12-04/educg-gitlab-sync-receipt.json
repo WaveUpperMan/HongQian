@@ -1,0 +1,30 @@
+{
+  "schema": "hongqian.educg_gitlab_sync_receipt.v1",
+  "date_local": "2026-12-04",
+  "competition": "2026 全国大学生计算机系统能力大赛 · 操作系统设计赛华东区域赛 · 鸿蒙操作系统专项赛",
+  "university": "扬州大学",
+  "team_id": "T2026111179912922",
+  "team_name": "努力成为旮旯给木高手",
+  "project_name": "扬州大学-T2026111179912922-努力成为旮旯给木高手-鸿迁-project3331748",
+  "gitlab_project_id": 47079,
+  "gitlab_url": "https://gitlab.eduxiji.net/T2026111179912922/project3331748-422948",
+  "gitlab_description": "扬州大学，T2026111179912922，努力成为旮旯给木高手，鸿蒙操作系统专项赛，鸿迁",
+  "initial_sync_commit": "a945758",
+  "verified_tags": [
+    "v0.2-comprehensive-baseline",
+    "v0.3-route-a-os-ndk-bridge",
+    "v1.0-competition-submission-ready"
+  ],
+  "verified_tests": "375 passed (including 3 self-built real-DEX regressions)",
+  "compliance_audit": {
+    "forbidden_files_apk_hap_keys_pdf": 0,
+    "files_over_5mb": 0,
+    "source_license": "Apache-2.0",
+    "docs_license": "CC-BY-SA 4.0",
+    "ai_disclosure_documented": true
+  },
+  "pending_before_deadline_2026_12_24": [
+    "Record 5-minute demo video per docs/DEMO_VIDEO_SCRIPT.md and add link to README.md and docs/DESIGN_DOCUMENT.md",
+    "Confirm GitLab repository visibility per East China regional notice before final evaluation"
+  ]
+}
