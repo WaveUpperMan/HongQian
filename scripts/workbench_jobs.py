@@ -66,6 +66,14 @@ def app_visible(node, bundle, inherited=None, visible=True):
     return any(app_visible(child, bundle, owner, visible) for child in node.get('children', []))
 
 
+def has_web_node(node, bundle, inherited=None):
+    attrs = node.get('attributes', {})
+    owner = attrs.get('bundleName') or inherited
+    if owner == bundle and attrs.get('type') == 'Web':
+        return True
+    return any(has_web_node(child, bundle, owner) for child in node.get('children', []))
+
+
 class Workspace:
     def __init__(self, root, target):
         self.root = Path(root).resolve()
@@ -396,6 +404,9 @@ class Workspace:
             if time.monotonic() >= deadline:
                 raise RuntimeError('系统已接受启动命令，但没有观察到此应用的可见窗口。')
             time.sleep(.4)
+        if has_web_node(tree, bundle):
+            time.sleep(3.5)
+            tree, layout = device.dump(output, 'launch-settled')
         screenshot = device.capture(output, 'launch')
         write_json(output / 'launch.json', {'target': self.target, 'bundle': bundle, 'source_apk_sha256': run['sha256'],
                    'hap_sha256': hap['sha256'], 'layout': str(layout), 'layout_sha256': sha256(layout),
