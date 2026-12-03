@@ -281,6 +281,8 @@ class Workspace:
                 'native_libraries': elf.get('total_so_files', len(elf.get('libraries', []))),
                 'native_engines': elf.get('detected_native_engines', []),
                 'jni_hooks': elf.get('total_jni_exports', 0),
+                'abi_symbols': elf.get('abi_symbol_hits_total', 0),
+                'bionic_symbols': len(elf.get('bionic_vs_musl_symbols', [])),
                 'porting_mode': (report.get('porting_assessment') or {}).get('recommended_mode'),
             }
             self.update(run, stage='inspect', result='passed', diagnostics=report['diagnostics'],
@@ -306,6 +308,10 @@ class Workspace:
                 files['audit'] = (project / 'migration-audit.json').relative_to(folder).as_posix()
             if (project / 'MIGRATION_AUDIT.md').is_file():
                 files['audit_md'] = (project / 'MIGRATION_AUDIT.md').relative_to(folder).as_posix()
+            if (project / 'runtime-contracts.json').is_file():
+                files['contracts'] = (project / 'runtime-contracts.json').relative_to(folder).as_posix()
+            if (project / 'RUNTIME_CONTRACTS.md').is_file():
+                files['contracts_md'] = (project / 'RUNTIME_CONTRACTS.md').relative_to(folder).as_posix()
             project_digest = None
             if generated:
                 archive = output / 'harmony-project.zip'
@@ -368,10 +374,17 @@ class Workspace:
         self.command(run, folder, output, 'build', ['build', project], 2200)
         build = read_json(output / 'build-command/stdout.log')
         bundle, hap = verify_build_binding(project, build, run['sha256'])
+        extra = {}
+        if isinstance(run.get('deep_summary'), dict):
+            ds = dict(run['deep_summary'])
+            native_libs = hap.get('compiled_native_libs') or []
+            if native_libs:
+                ds['compiled_native_so'] = [f"{item['abi']}/{Path(item['path']).name}" for item in native_libs]
+            extra['deep_summary'] = ds
         self.update(run, stage='build', result='passed', bundle=bundle, hap_sha256=hap['sha256'],
                     project=project.relative_to(folder).as_posix(),
                     files={'build': Path(build['evidence_file']).relative_to(folder).as_posix(),
-                           'hap': Path(hap['path']).relative_to(folder).as_posix()})
+                           'hap': Path(hap['path']).relative_to(folder).as_posix()}, **extra)
 
     def launch(self, run, folder, output):
         project = folder / run['project']

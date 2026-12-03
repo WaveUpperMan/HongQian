@@ -22,6 +22,8 @@ const labels = {
   ir: "迁移 IR",
   audit: "分层迁移审计 JSON",
   audit_md: "分层迁移审计报告",
+  contracts: "OS 运行时契约 JSON",
+  contracts_md: "OS 运行时契约报告",
   project: "下载鸿蒙工程",
   hap: "下载 HAP",
   build: "构建报告",
@@ -189,8 +191,12 @@ function draw(run) {
       ["MultiDEX / 总类 / 业务类", `${ds.dex_files} DEX · ${ds.total_classes} / ${ds.app_classes}`],
       ["ELF 原生库 (.so)", String(ds.native_libraries)],
       ["JNI Java_* 桥接函数", String(ds.jni_hooks)],
+      ["ELF .dynsym ABI / Bionic 符号", `${ds.abi_symbols || 0} / ${ds.bionic_symbols || 0}`],
       ["识别原生引擎", ds.native_engines && ds.native_engines.length ? ds.native_engines.join(", ") : "无"],
     ];
+    if (ds.compiled_native_so && ds.compiled_native_so.length) {
+      cards.push(["已编入 HAP 原生 NDK .so", ds.compiled_native_so.join(", ")]);
+    }
     for (const [k, v] of cards) {
       const card = el("div", undefined, "deep-card");
       card.append(el("small", k), el("strong", v));

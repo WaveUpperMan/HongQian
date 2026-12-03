@@ -70,6 +70,109 @@ ENGINE_PATTERNS: list[tuple[str, str]] = [
     ("libsqlcipher", "SQLCipher Encrypted SQLite"),
 ]
 
+# Symbol-level Android Bionic / NDK undefined import rules:
+# (match_type: "exact"|"prefix", pattern, category, harmony_target, shim_capability, note)
+ABI_SYMBOL_RULES: tuple[tuple[str, str, str, str, str, str], ...] = (
+    # Bionic C library / Android logging / system properties
+    ("exact", "__errno", "bionic_libc_abi", "__errno_location (musl libc)", "shim_provided",
+     "Bionic exposes __errno(); musl uses __errno_location() — binary ABI incompatible without recompilation or shim"),
+    ("prefix", "__android_log_", "bionic_libc_abi", "OH_LOG_Print (libhilog_ndk.z.so)", "shim_provided",
+     "Android logd logging bridged to HarmonyOS HiLog NDK in hq_bionic_shim.cpp"),
+    ("prefix", "__system_property_", "bionic_libc_abi", "OH_Get* / deviceInfo (HarmonyOS NDK)", "shim_provided",
+     "Bionic system property area does not exist in HarmonyOS; map to deviceInfo / stub query"),
+    ("exact", "android_set_abort_message", "bionic_libc_abi", "OH_LOG_Print + abort()", "shim_provided",
+     "Bionic crash-tombstone message API; mapped to HiLog fatal record in shim"),
+    ("prefix", "android_fdsan_", "bionic_libc_abi", "musl FD lifecycle (no fdsan ABI)", "shim_provided",
+     "Bionic file-descriptor sanitizer symbol absent in musl libc"),
+    ("exact", "__sF", "bionic_libc_abi", "stdin/stdout/stderr (musl FILE*)", "recompile_required",
+     "Legacy Bionic FILE table ABI; incompatible with musl stdio layout"),
+    ("exact", "pthread_gettid_np", "bionic_libc_abi", "gettid() / syscall(SYS_gettid)", "shim_provided",
+     "Bionic pthread thread-id helper; implement via Linux gettid syscall on musl"),
+    ("exact", "pthread_setname_np", "bionic_libc_abi", "pthread_setname_np (musl)", "musl_source_compat",
+     "Source-compatible after HarmonyOS NDK recompilation"),
+    ("exact", "bsd_signal", "bionic_libc_abi", "sigaction() (musl POSIX)", "shim_provided",
+     "Bionic BSD signal wrapper replaced by POSIX sigaction"),
+    ("exact", "arc4random", "bionic_libc_abi", "getrandom() / arc4random (musl)", "shim_provided",
+     "Bionic CSPRNG helper; map to Linux getrandom(2) in shim"),
+    ("exact", "arc4random_buf", "bionic_libc_abi", "getrandom() (musl)", "shim_provided",
+     "Bionic CSPRNG buffer helper; map to getrandom(2) in shim"),
+    ("exact", "strlcpy", "bionic_libc_abi", "strlcpy (musl)", "musl_source_compat",
+     "Available in musl on source recompile; check header visibility"),
+    ("exact", "strlcat", "bionic_libc_abi", "strlcat (musl)", "musl_source_compat",
+     "Available in musl on source recompile; check header visibility"),
+    ("exact", "mallopt", "bionic_libc_abi", "musl allocator (no glibc/scudo mallopt)", "os_contract_rewrite",
+     "Bionic Scudo/jemalloc tuning hook unavailable on musl allocator"),
+    # Android NDK NativeWindow / Input / Looper / Sensor (zero-IPC XComponent target)
+    ("prefix", "ANativeWindow_", "android_ndk_window_input", "OHNativeWindow / OH_NativeXComponent", "direct_bridge_ready",
+     "Replace ANativeWindow surface calls with OH_NativeXComponent native window"),
+    ("prefix", "AInputEvent_", "android_ndk_window_input", "OH_NativeXComponent_GetTouchEvent", "direct_bridge_ready",
+     "Eliminate container InputDispatcher IPC via direct XComponent native touch callback"),
+    ("prefix", "AMotionEvent_", "android_ndk_window_input", "OH_NativeXComponent_TouchEvent", "direct_bridge_ready",
+     "Direct multi-touch coordinate & nanosecond timestamp callback in XComponent"),
+    ("prefix", "AKeyEvent_", "android_ndk_window_input", "OH_NativeXComponent_KeyEvent", "direct_bridge_ready",
+     "Direct hardware key callback in XComponent"),
+    ("prefix", "AInputQueue_", "android_ndk_window_input", "OH_NativeXComponent_Callback", "direct_bridge_ready",
+     "Replace Android NativeActivity input queue with XComponent callbacks"),
+    ("prefix", "ALooper_", "android_ndk_window_input", "epoll / ArkUI VSync + Native EventLoop", "os_contract_rewrite",
+     "Replace Android ALooper with standard Linux epoll or OH_NativeVSync"),
+    ("prefix", "ASensor", "android_ndk_window_input", "OH_Sensor (SensorServiceKit NDK)", "api_rewrite_required",
+     "Migrate Android NDK sensors to HarmonyOS Sensor NDK"),
+    ("prefix", "AConfiguration_", "android_ndk_window_input", "ResourceManager / Configuration NDK", "api_rewrite_required",
+     "Replace Android AConfiguration with HarmonyOS ResourceManager configuration"),
+    # Android NDK AssetManager -> HarmonyOS RawFile NDK
+    ("prefix", "AAssetManager_", "android_ndk_asset_io", "OH_ResourceManager_InitNativeResourceManager (librawfile.z.so)", "shim_provided",
+     "Map APK assets/ access to HarmonyOS resources/rawfile/ via RawFile NDK"),
+    ("prefix", "AAsset_", "android_ndk_asset_io", "OH_ResourceManager_OpenRawFile / ReadRawFile", "shim_provided",
+     "Map AAsset read/seek/length to HarmonyOS RawFile NDK"),
+    ("prefix", "AAssetDir_", "android_ndk_asset_io", "OH_ResourceManager_OpenRawDir", "shim_provided",
+     "Map AAssetDir enumeration to HarmonyOS RawDir NDK"),
+    # Low-latency Audio -> OHAudio FAST mode
+    ("exact", "slCreateEngine", "android_ndk_audio_lowlatency", "OH_AudioStreamBuilder_Create (libohaudio.so FAST)", "direct_bridge_ready",
+     "Replace OpenSL ES engine with OHAudio AUDIOSTREAM_LATENCY_MODE_FAST"),
+    ("prefix", "SL_IID_", "android_ndk_audio_lowlatency", "OHAudio Builder/Renderer API", "direct_bridge_ready",
+     "Replace OpenSL ES interface IIDs with OHAudio stream builder"),
+    ("prefix", "AAudio", "android_ndk_audio_lowlatency", "OHAudio (AUDIOSTREAM_LATENCY_MODE_FAST)", "direct_bridge_ready",
+     "Direct 1:1 architectural counterpart: AAudio -> OHAudio Fast Mode"),
+    ("prefix", "FMOD_", "android_ndk_audio_lowlatency", "FMOD HarmonyOS SDK or OHAudio Engine", "proprietary_sdk",
+     "Proprietary FMOD native symbols; requires HarmonyOS FMOD build or OHAudio replacement"),
+    # Graphics EGL / GLES / Vulkan
+    ("prefix", "egl", "android_ndk_graphics", "libEGL.so + OH_NativeXComponent", "direct_bridge_ready",
+     "Direct HarmonyOS EGL 1.4 surface bound to XComponent native window"),
+    ("prefix", "gl", "android_ndk_graphics", "libGLESv3.so (HarmonyOS NDK)", "direct_bridge_ready",
+     "Direct OpenGL ES 3.x GPU rendering without container compositor copy"),
+    ("prefix", "vk", "android_ndk_graphics", "libvulkan.so + VK_OHOS_surface", "direct_bridge_ready",
+     "Direct Vulkan rendering using VK_OHOS_surface"),
+    # Media / Bitmap / Camera NDK
+    ("prefix", "AMedia", "android_ndk_media_bitmap", "AVCodec NDK (libnative_media_codecbase.so)", "api_rewrite_required",
+     "Replace AMediaCodec/Extractor with HarmonyOS AVCodec NDK"),
+    ("prefix", "AndroidBitmap_", "android_ndk_media_bitmap", "OH_PixelmapNative_* (ImageKit NDK)", "api_rewrite_required",
+     "Replace jnigraphics bitmap lock/unlock with HarmonyOS ImageKit NDK"),
+    ("prefix", "ACamera", "android_ndk_media_bitmap", "OH_Camera_* (CameraKit NDK)", "api_rewrite_required",
+     "Replace Camera2 NDK with HarmonyOS Camera NDK"),
+)
+
+
+def _classify_undefined_symbol(sym: str) -> dict[str, str] | None:
+    """Classify an ELF undefined imported symbol against Android Bionic/NDK ABI rules."""
+    for match_type, pat, category, target, cap, note in ABI_SYMBOL_RULES:
+        if match_type == "exact":
+            matched = sym == pat
+        else:
+            matched = sym.startswith(pat)
+            # Avoid false positives on short "gl"/"vk"/"egl" prefixes (require uppercase next char for GL/VK/EGL C APIs)
+            if matched and pat in ("gl", "vk", "egl"):
+                if len(sym) <= len(pat) or not sym[len(pat)].isupper():
+                    matched = False
+        if matched:
+            return {
+                "symbol": sym,
+                "category": category,
+                "harmony_target": target,
+                "shim_capability": cap,
+                "note": note,
+            }
+    return None
+
 
 def _read_cstr(blob: bytes, offset: int) -> str:
     if offset < 0 or offset >= len(blob):
@@ -146,6 +249,9 @@ def analyze_elf_bytes(path: str, data: bytes) -> dict[str, Any]:
         "jni_export_total": 0,
         "engine_hint": None,
         "ndk_mappings": [],
+        "abi_symbol_counts": {},
+        "abi_symbol_hits": [],
+        "abi_symbol_hits_total": 0,
     }
     if len(data) < 52 or data[:4] != ELF_MAGIC:
         return result
@@ -227,8 +333,10 @@ def analyze_elf_bytes(path: str, data: bytes) -> dict[str, Any]:
                 if rp and rp not in result["runpath"]:
                     result["runpath"].append(rp)
 
-    # Parse .dynsym for JNI_OnLoad, android_main, and Java_* exports
+    # Parse .dynsym for JNI_OnLoad, android_main, Java_* exports, and undefined ABI imports
     jni_raw: list[str] = []
+    abi_hits: dict[str, dict[str, str]] = {}
+    abi_counts: dict[str, int] = {}
     for sec in sections:
         if sec["type"] != SHT_DYNSYM:
             continue
@@ -249,6 +357,15 @@ def analyze_elf_bytes(path: str, data: bytes) -> dict[str, Any]:
             bind = st_info >> 4
             if st_shndx == 0:
                 result["undefined_count"] += 1
+                sym_name = _read_cstr(sym_str, st_name)
+                if sym_name:
+                    # Strip ELF symbol version suffix if present (e.g. __errno@LIBC)
+                    clean_name = sym_name.split("@", 1)[0]
+                    hit = _classify_undefined_symbol(clean_name)
+                    if hit is not None:
+                        cat = hit["category"]
+                        abi_counts[cat] = abi_counts.get(cat, 0) + 1
+                        abi_hits.setdefault(clean_name, hit)
                 continue
             if bind in (1, 2):  # STB_GLOBAL / STB_WEAK
                 result["export_count"] += 1
@@ -262,6 +379,9 @@ def analyze_elf_bytes(path: str, data: bytes) -> dict[str, Any]:
 
     result["jni_export_total"] = len(jni_raw)
     result["jni_exports"] = [_demangle_jni_symbol(s) for s in sorted(jni_raw)[:40]]
+    result["abi_symbol_counts"] = dict(sorted(abi_counts.items()))
+    result["abi_symbol_hits_total"] = len(abi_hits)
+    result["abi_symbol_hits"] = sorted(abi_hits.values(), key=lambda x: (x["category"], x["symbol"]))[:80]
     result["engine_hint"] = _detect_engine(path, result["soname"] or "", result["needed"], jni_raw)
 
     mappings: list[dict[str, str]] = []
@@ -285,29 +405,55 @@ def analyze_elf_bytes(path: str, data: bytes) -> dict[str, Any]:
 
 
 def summarize_elf_reports(reports: list[dict[str, Any]]) -> dict[str, Any]:
-    """Aggregate all ELF .so analyses into an APK-wide NDK porting matrix."""
+    """Aggregate all ELF .so analyses into an APK-wide NDK & ABI porting matrix."""
     abis: dict[str, int] = {}
     engines: list[str] = []
     unique_needed: dict[str, dict[str, str]] = {}
+    abi_category_counts: dict[str, int] = {}
+    unique_abi_symbols: dict[str, dict[str, Any]] = {}
     jni_total = 0
+    undefined_total = 0
     jni_sample: list[dict[str, str]] = []
     for rep in reports:
         abi = rep["abi"]
         abis[abi] = abis.get(abi, 0) + 1
+        undefined_total += rep.get("undefined_count", 0)
         if rep["engine_hint"] and rep["engine_hint"] not in engines:
             engines.append(rep["engine_hint"])
         for m in rep["ndk_mappings"]:
             unique_needed.setdefault(m["android_lib"], m)
+        for cat, cnt in rep.get("abi_symbol_counts", {}).items():
+            abi_category_counts[cat] = abi_category_counts.get(cat, 0) + cnt
+        for hit in rep.get("abi_symbol_hits", []):
+            sym = hit["symbol"]
+            entry = unique_abi_symbols.setdefault(
+                sym,
+                {**hit, "libraries": []},
+            )
+            lib_name = rep["path"].rsplit("/", 1)[-1]
+            if lib_name not in entry["libraries"]:
+                entry["libraries"].append(lib_name)
         jni_total += rep["jni_export_total"]
         for entry in rep["jni_exports"]:
             if len(jni_sample) < 40 and entry["symbol"] not in {x["symbol"] for x in jni_sample}:
                 jni_sample.append(entry)
+
+    sorted_abi_symbols = sorted(
+        unique_abi_symbols.values(),
+        key=lambda x: (x["category"], x["shim_capability"], x["symbol"]),
+    )
+    bionic_symbols = [s for s in sorted_abi_symbols if s["category"] == "bionic_libc_abi"]
     return {
         "total_so_files": len(reports),
         "abi_counts": abis,
         "detected_native_engines": engines,
         "total_jni_exports": jni_total,
+        "total_undefined_symbols": undefined_total,
         "jni_exports_sample": jni_sample,
         "ndk_dependency_matrix": sorted(unique_needed.values(), key=lambda x: (x["porting_level"], x["android_lib"])),
+        "abi_contract_summary": dict(sorted(abi_category_counts.items())),
+        "abi_symbol_hits_total": len(sorted_abi_symbols),
+        "abi_symbol_hits": sorted_abi_symbols[:100],
+        "bionic_vs_musl_symbols": bionic_symbols[:40],
         "libraries": reports,
     }
