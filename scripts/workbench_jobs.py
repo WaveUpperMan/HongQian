@@ -382,12 +382,17 @@ class Workspace:
         bundle, hap = verify_build_binding(project, build, run['sha256'])
         if run['hap_sha256'] != hap['sha256']:
             raise ValueError('HAP 哈希与构建记录不符。')
-        device = Device(detect_ide() / 'sdk/default/openharmony/toolchains/hdc.exe', self.target, output)
+        hdc_path = detect_ide() / 'sdk/default/openharmony/toolchains/hdc.exe'
+        device = Device(hdc_path, self.target, output)
         self.update(run, files={'hdc': (output / 'commands.jsonl').relative_to(folder).as_posix()})
+        try:
+            subprocess.run([str(hdc_path), 'tconn', self.target], capture_output=True, text=True, timeout=15)
+        except (OSError, subprocess.SubprocessError):
+            pass
         try:
             model = device.run('shell', 'param', 'get', 'const.product.model').strip().lower()
         except RuntimeError as exc:
-            raise RuntimeError(f'无法连接 {self.target}。请先启动本地模拟器并用 hdc tconn 连接后重试。 {exc}') from exc
+            raise RuntimeError(f'无法连接 {self.target}。请先双击根目录「启动鸿蒙模拟器.cmd」等待桌面就绪后重试。 {exc}') from exc
         if model != 'emulator':
             raise ValueError('所选目标未报告 emulator，无法安装未签名 HAP。')
         device.wait_ready(timeout=45)
