@@ -16,5 +16,5 @@
 11. **P11 实机展示与微秒级延迟实测（附实机 `NativeBridge` 截图）**：`Mali-G77` GLES3 `1224×630`，6/6 原生触控 **Last `0.95 ms` / P50 `2.21 ms` / P95 `8.90 ms`**，`OHAudio` 48kHz S16LE 诚实状态回显。
 12. **P12 操作系统教学价值（对应 10% 评分项）**：4 个可复现高校 OS 上机实验（`OS_TEACHING_LAB_GUIDE.md`）+ 本地零门槛浏览器操作台 + 工程规范（12,449 行核心代码、372+ 项测试、GitHub CI 绿灯）。
 13. **P13 第三方代码、工具与开源协议声明（赛事硬性合规页）**：集中披露 JADX、javalang、HarmonyOS SDK、5+2 个 F-Droid 外部样本与商业压测样本边界；源码 Apache-2.0、文档 CC-BY-SA 4.0。
-14. **P14 学术诚信与 AI 辅助工具使用说明（赛事硬性合规独立页）**：如实披露 Codex 与 Antigravity（Gemini 4）使用场景、AI 辅助成果、团队人工架构决策与边界把关、全部 `(AI-assisted)` 提交记录与 `docs/ai-use-log.md` 索引。
+14. **P14 学术诚信与 AI 辅助工具使用说明（赛事硬性合规独立页）**：如实披露 Codex 与 Antigravity（Gemini 4）使用场景、AI 辅助成果、团队人工架构决策与边界把关、以及 `docs/ai-use-log.md` 与 `records/` 全过程留痕索引。
 15. **P15 总结、诚实边界与致谢**：总结核心价值、明确未验收边界（真机/签名 `not_run`、闭源 `.so` 不等价）、演示视频入口与 Q&A。
