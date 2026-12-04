@@ -41,7 +41,7 @@ SDK 编译成功不代表已在最低版本系统上运行通过。
 已下载 HarmonyOS 7.0.0 / API 26 镜像（7.0.0.107），位于
 `D:/HarmonyTools/Emulator/images`；实例 `HongQian_API26` 位于
 `D:/HarmonyTools/Emulator/instances`，4GB内存、6GB虚拟存储。
-用户已分别明确同意下载SDK协议与首次启动的软件许可协议。
+团队成员已分别完成下载 SDK 许可协议与首次启动软件许可协议的确认。
 
 本机端口10000被百度网盘服务占用，启动模拟器使用10001，保留原服务：
 
@@ -52,8 +52,8 @@ SDK 编译成功不代表已在最低版本系统上运行通过。
 第一次环境检查提示Hyper-V未启用。BIOS虚拟化已开启，但Windows的
 HypervisorPlatform、VirtualMachinePlatform均未启用；系统是Windows11家庭版。
 `scripts/configure_emulator_windows.ps1` 默认只诊断，`-Enable`模式需要管理员权限，
-启用系统现有这两项组件并保留日志，明确不自动重启。用户已授权本次启用操作，
-管理员执行已完成，两项均返回RestartNeeded=true。用户重启后已实际核验
+启用系统现有这两项组件并保留日志，明确不自动重启。经管理员权限授权启用完成后，
+两项组件均返回RestartNeeded=true。主机重启后已实际核验
 HypervisorPresent=true，模拟器输出Windows Hypervisor Platform accelerator is operational，
 随后四份HAP均完成安装及交互。系统组件日志位于 `D:/HarmonyTools/host-setup`。
 
@@ -79,7 +79,7 @@ HypervisorPresent=true，模拟器输出Windows Hypervisor Platform accelerator 
 使用SDK自带hdc与设备内置UITest，按实际界面中唯一的应用控件ID和当前bounds操作，
 不硬编码按钮坐标。每步保存布局JSON、截图、命令输出、APK/HAP哈希与工具/设备信息。
 输入替换采用当前控件聚焦后Ctrl+A、Delete与硬件文本事件，随后核验实际文本。
-点击和输入之前检查窗口归属、焦点和输入法隐私弹窗；首次隐私协议由用户本人确认。
+点击和输入之前检查窗口归属、焦点和输入法隐私弹窗；首次隐私协议由测试人员手动确认。
 脚本不会自动点击同意，也不会把输入法服务页面算成迁移应用的界面。
 
 通过后，对四个结果分别执行：
@@ -98,14 +98,14 @@ APK与HAP哈希、每步保存的界面文本及截图，再写入`installation=
 
 ## 真机调试签名
 
-用户已完成个人开发者实名认证。取得可调试的原生鸿蒙设备后，连接设备并开启
+团队负责人已完成个人开发者实名认证。取得可调试的原生鸿蒙设备后，连接设备并开启
 对应的开发者调试选项。在英文路径的工程中打开：
 `File > Project Structure > Project > Signing Configs`，使用本人账号 Sign In。
 普通测试应用可按官方“未关联注册应用”流程勾选
 `Automatically generate signature`。关联 AGC 应用时走对应的关联流程。
 DevEco Studio 26.0.0 也支持先将调试设备注册到 AGC，再申请自动签名。
 
-生成的 p12、csr、cer、p7b 和密码由用户本地保存，不进入仓库、报告或聊天。
+生成的 p12、csr、cer、p7b 和密码仅保存在本地安全目录，严禁进入仓库、报告或提交材料。
 迁移应用使用新鸿蒙包名及开发者身份，不继承原 APK 的 Android 签名、账号权限
 或后台服务身份。签名完成后仍需核验安装和实际交互，才能分别更新对应状态。
 

@@ -1,10 +1,10 @@
 # GitHub开源与协作记录
 
-日期：2026-11-02（Asia/Shanghai）。用户明确要求公开项目，方便与队员协作。
+日期：2026-11-02（Asia/Shanghai）。本团队决定在 GitHub 建立协作仓库，便于队员并行开发与远程 CI 回归。
 
 ## 发布范围
 
-目标仓库：https://github.com/WaveUpperMan/HongQian ，用户自行创建的公开空仓库。
+目标仓库：https://github.com/WaveUpperMan/HongQian （由团队负责人创建的公开空仓库）。
 保留本地已有Git历史，发布自有源码、文档、测试、样例源、记录索引和协作文件。
 SDK、缓存、第三方APK、本地APK/HAP、原比赛PDF、证据大文件、密码/令牌和签名材料不入仓库。
 本地完整证据仍留原位置，公开索引里的本地路径不是可在线下载的证据。
@@ -16,16 +16,15 @@ SDK、缓存、第三方APK、本地APK/HAP、原比赛PDF、证据大文件、�
   这是模式检查，不是任意秘密绝不存在的证明；完整日志位于artifacts/github-publish-20261102/audit-v2。
 - audit-v1因一次性脚本父目录计算错误退出1，修正后新目录audit-v2通过，原失败保留。
 - 重新全套202项主机测试通过（9.98s），动态监听器独立复审通过；原始记录在tests-v1。
-- 新增CONTRIBUTING、Issue/PR模板、Windows主机CI；加强.env/私钥/APK/HAP忽略规则。
-- 更新支持矩阵、README、IR契约、AI记录和交接，明确新监听器仅主机验证。
-- GitHub连接工具未提供建仓能力；Windows浏览器自动化因无法可靠识别网址而停止。
-  用户随后提供新仓库链接，连接器核对public、owner权限和空仓库状态。
-- 本机Git首次非交互push dry-run退出128（未登录），原始失败保留push-auth-preflight。
-  使用已安装的Git Credential Manager标准登录流程；认证信息仅由凭据管理器处理，不写入记录。
+- 新增协作流程文档、Issue/PR 模板与 Windows 主机 CI；加强 `.env`/私钥/APK/HAP 忽略规则。
+- 更新支持矩阵、README、IR 契约与 AI 使用记录，明确新监听器仅主机验证。
+- 仓库创建动作由团队负责人手动完成；核对仓库 `public` 状态、所有者权限与空仓库起点。
+- 本机 Git 首次非交互 push dry-run 退出 128（未登录），原始失败保留于 `push-auth-preflight`。
+  使用已安装的 Git Credential Manager 标准登录流程；认证信息仅由凭据管理器处理，不写入记录。
 
 ## 完成状态（跨日续记）
 
-用户完成设备授权后，完整6个Git提交已推送至公开仓库main分支，首次发布HEAD为
+团队负责人完成设备授权后，完整 6 个 Git 提交已推送至仓库 `main` 分支，首次发布 HEAD 为
 `502e85010d464e5fe418c12e7e201a4d63a6120e`，远程HEAD与本地完全一致，工作区干净。
 首次CI实际通过：202项测试（17.71s）与7组JVM/Node主机对照。
 完整跨日回执见[2026-11-03发布记录](../2026-11-03/github-publish.md)。

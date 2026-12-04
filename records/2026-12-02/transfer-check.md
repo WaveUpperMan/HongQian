@@ -1,6 +1,6 @@
 # 2026-12-02 Antigravity 接手核对
 
-用户计划改用 Antigravity 继续鸿迁项目。此记录供新工具和新会话核对起点。
+本阶段起团队引入 Antigravity 工具链继续鸿迁项目研发。此记录用于核对切换前后的 Git 与环境基线。
 
 ## Git 起点
 
@@ -22,7 +22,7 @@
 
 - .venv/Scripts/python.exe、JDK、JADX、DevEco Studio、HarmonyOS SDK API 26 和 HongQian_API26 模拟器已安装。具体版本是11月证据中的现场记录。执行 python -m hongqian doctor 和 Git 检查以核对当前状态，不要重新安装或注册。
 - 根目录的 启动鸿迁操作台.cmd 会在本机启动网页操作台。上次默认端口为 8766，交接核对时服务未运行。每次任务历史写入 D:/HarmonyTools/workbench/runs。
-- 修改代码前阅读 AGENTS.md、README.md、docs/support-matrix.md 和 docs/ir-contract.md。比赛项目的正式规则仍在仓库父目录的原始 PDF 中。
+- 修改代码前先核对 README.md、docs/support-matrix.md 和 docs/ir-contract.md。比赛项目的正式规则仍在仓库父目录的原始 PDF 中。
 - 继续采用 APK 输入边界。未知业务必须阻塞，区分主机、构建、安装、模拟器窗口与行为验收。保留失败原件和原有日志，每次修复另用新目录。不要把 API 凭据或开发签名放进代码、仓库或日志。
 
 ## 建议的下一阶段

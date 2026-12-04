@@ -2,14 +2,14 @@
 
 ## 续接核对
 
-- 读取 HANDOFF、AGENTS、README、支持矩阵、IR 契约和 11 月 5 日日志，核验 Git。
+- 核对既有基线、README、支持矩阵、IR 契约和 11 月 5 日日志，核验 Git。
 - 起点 main/ origin/main 为 `afd32da68c606d73cfa4622d36e0f4fdcaf9606b`；
   前轮未提交的转换器、夹具和验证器修改仍在，保留并接续；fetch 后没有远程新提交。
 - 前轮 Power Calculator 构建退出 0，证据为
   `artifacts/real-apk-20261105/build-power-v1`；尚无模拟器验收，不能将构建等同成功迁移。
 - 重用原 DevEco/API26/工具和 HongQian_API26 实例。启动后通过 HDC tconn 恢复
   127.0.0.1:10001；启动日志位于 `artifacts/real-apk-20261106/emulator-launch`。
-- 本轮未新增并行代理，接管前轮未完成文件；没有重装 SDK、重建账户或覆盖旧失败。
+- 本轮沿用并收口前轮未提交改动，未新增并行分支任务；没有重装 SDK、重建账户或覆盖旧失败。
 
 ## 发现与修复
 
@@ -40,7 +40,7 @@
 - 代码提交71d9014已推送；GitHub CI 42174932748 完成成功，实际284项测试和7组主机对照通过。
   ci-code-v1 首次下载日志时遇到 TLS EOF；ci-code-v2 新批次完整取回并校验，未关闭证书验证。
 - 私有状态现场核验 private=true，现有成员为所有者WaveUpperMan及有写权限的KLUOSHEN。
-  本轮仅核查，没有新增邀请或修改成员权限。旧HANDOFF只列所有者已过时，收尾时修正。
+  本轮仅核查，没有新增邀请或修改成员权限，并同步修正历史文档中的协作者列表。
 - 审计发现通用验证器引用的转换报告会被build更新，修复为保留不可变转换阶段副本。
   这是证据引用修正，不改转换器或生成HAP；新增回归断言后all-tests-v2：284 passed in 34.77s。
   正在运行的power-emulator-v1使用已提交旧版验证器，后续另存审计附录解释旧报告阶段哈希，

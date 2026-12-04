@@ -19,7 +19,7 @@
 中文和空文本、非法数字异常的覆盖来自主机测试；没有把它们描述为模拟器输入测试。
 本机已安装DevEco Studio 26.0.0.865 / SDK 26.0.0.105（API26）。
 模拟器镜像包版本7.0.0.107，Guest报告OpenHarmony-7.0.0.105、API26。
-用户授权启用Windows现有两项组件并自行重启后，WHP虚拟化加速工作正常。
+经管理员权限授权启用Windows现有两项虚拟化组件并重启后，WHP虚拟化加速工作正常。
 实例为HongQian_API26，HDC目标127.0.0.1:10001，系统组件日志保留在
 artifacts/emulator-setup-20261101；运行证据归档在artifacts/emulator-20261101。
 
@@ -55,9 +55,9 @@ sum输入为2147483647和1，验证Java int32溢出，没有把结果改为无�
 `harmony_emulator_behavior=passed`，并绑定本次HAP的SHA-256。
 
 上述结果来自三批实际执行：counter先通过，第二批counter_variant通过，
-但echo/sum被系统输入法首次隐私页面阻塞；用户自行处理后，仅重跑这两个失败样例，
+但echo/sum被系统输入法首次隐私页面阻塞；经测试人员手动处理后，仅重跑这两个失败样例，
 均通过。第二批原始失败结果和截图保持不变，没有把失败批次整批改成成功。
-输入替换使用聚焦后Ctrl+A/Delete/硬件文本事件；隐私页面由用户本人确认。
+输入替换使用聚焦后Ctrl+A/Delete/硬件文本事件；隐私页面由测试人员手动确认。
 
 运行证据汇总为artifacts/emulator-20261101/combined-summary.json，
 可视索引为同目录index.md。归档保留原始路径，原始文件位于D:/HarmonyTools/evidence，

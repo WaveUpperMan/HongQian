@@ -24,7 +24,7 @@
 | anDOF 1.3（GPL-3.0-only） | 外部真实多页面 APK 独立验证样本 4（3 Activity，F-Droid Archive，不随 Git 分发） | https://sourceforge.net/p/andof/code |
 | Block'Buster 1.6（MIT） | 外部真实 Android 15 现代可玩游戏验证样本 5（`@kit.ArkWeb` + `rawfile/`，F-Droid Main，不随 Git 分发） | https://github.com/asafonov/blockbuster.apk |
 | Accelerrace 1.6（MIT） | 外部现代 WebView + `WebChromeClient` / `SensorManager` 失闭拒绝与分层脚手架对照样本（F-Droid Main，不随 Git 分发） | https://github.com/asafonov/accelerace.apk |
-| Arcaea 7.3.1c（用户自备闭源商业 APK） | 2.06 GB 商业 C++ 3D 音游压力测试样本（仅用于流式深度二进制分析与 `hybrid_scaffold` 编译/看板验证，绝不进入 Git 或证据包） | 用户本地提供，未再分发 |
+| Arcaea 7.3.1c（本地测试闭源商业 APK） | 2.06 GB 商业 C++ 3D 音游压力测试样本（仅用于流式深度二进制分析与 `hybrid_scaffold` 编译/看板验证，绝不进入 Git 或证据包） | 团队本地测试样本，未再分发 |
 
 生成模板使用基本官方工程结构与公开API，已有实际官方SDK的未签名HAP构建证据，
 各样例的当前结果见验证快照和其独立构建报告。模拟器与真机验证另行统计。

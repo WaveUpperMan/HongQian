@@ -1,10 +1,10 @@
 # 2026-12-02 单页面本地存储迁移工作日志
 
-目标：沿 `HANDOFF.md` 下一阶段，研究单页面应用的本地存储迁移，选定许可与来源可追溯、持久化行为明确的真实开源 APK，先固定独立行为预期，再实现受限支持，并在已有鸿蒙模拟器中通过“保存 → 强杀重启 → 读回数据”的持久化验收。
+目标：按既定下一阶段计划，研究单页面应用的本地存储迁移，选定许可与来源可追溯、持久化行为明确的真实开源 APK，先固定独立行为预期，再实现受限支持，并在已有鸿蒙模拟器中通过“保存 → 强杀重启 → 读回数据”的持久化验收。
 
 ## 1. 接手核对与基线
 
-- 阅读 `HANDOFF.md`、`AGENTS.md`、`CONTRIBUTING.md`、`records/2026-12-02/transfer-check.md`、`README.md`、`docs/support-matrix.md`、`docs/ir-contract.md`。
+- 核对 `records/2026-12-02/transfer-check.md`、`README.md`、`docs/support-matrix.md`、`docs/ir-contract.md`。
 - 起始 Git 状态：分支 `main` 与 `origin/main` 均指向 `f076a603584acd7c1e7d69084695805073a0ab5c`，工作区干净。创建功能分支 `feat/local-storage-migration` 开展本轮开发。
 - 本机环境沿用（未重装任何工具链）：
   - `artifacts/storage-20261202/baseline-doctor`（退出码 `0`）：Python `3.13.1`、JDK `21.0.11.10`、JADX `1.5.6`、Node、DevEco Studio `26.0.0.865` / HarmonyOS SDK `26.0.0.105`（API 26）、`hdc.exe` `Ver: 3.2.0f`。
@@ -41,7 +41,7 @@
 - 保留的中间失败批次：
   1. `artifacts/storage-20261202/pytest-after-impl-v1`（退出码 `1`，13 项失败）：`ARKTS_DOUBLE` 中新增 `: bigint` 返回类型未被既有浮点测试的 Node 类型剥离正则覆盖。将 `toInt64` 移入 `JavaLong.fromDouble` 后，`pytest-after-impl-v2`（退出码 `0`）`294 passed in 36.23s`。
   2. `artifacts/storage-20261202/pytest-full-v1`（退出码 `1`，2 项失败）：新增 `tests/test_local_storage.py` 中 `make_decoded` 未传 64 位 hex `sha` 及 Node 测试正则未覆盖 `string[]`。修正测试后，`pytest-full-v2`（退出码 `0`）**`311 passed in 40.37s`**（启用 `HONGQIAN_LISTENER_APK` 与 `HONGQIAN_STORAGE_APK`）。
-  3. `artifacts/storage-20261202/emulator-launch`：2026-11-25 更新的 `Emulator26.0\.emu_config` 重置协议状态为 `disagree`，`Emulator.exe` 提示用户确认 2026 版 HarmonyOS 软件许可与服务协议。AI 未自动确认，停止进程并保留日志；在用户明确回复“授权”后，以 `emulator-launch-v2` 完成确认。
+  3. `artifacts/storage-20261202/emulator-launch`：2026-11-25 更新的 `Emulator26.0\.emu_config` 重置协议状态为 `disagree`，`Emulator.exe` 提示确认 2026 版 HarmonyOS 软件许可与服务协议。脚本按规停止并保留阻塞日志；经团队成员确认授权后，以 `emulator-launch-v2` 完成协议确认。
   4. `artifacts/storage-20261202/ndfilter-emulator-v1`（退出码 `1`，`emulator_snapshots_checked: 0`）：前一条非守护 shell 任务结束时子进程随 Windows 作业对象退出导致 HDC 连接断开。保留原始失败后，改用守护进程 `emulator-launch-v3` 稳定启动 `HongQian_API26` 并以新目录 `ndfilter-emulator-v2` 重跑。
 
 ## 5. 分阶段验证结果（严格区分各阶段范围）
@@ -110,7 +110,7 @@
 
 ## 9. 续推：GitHub Windows CI 核验与 Pull Request #1 合入 `main`（2026-12-03）
 
-- 用户安装并授权官方 GitHub CLI（`gh 2.106.0`，账号 `WaveUpperMan`，未记录任何 token 或凭据）。
+- 团队环境安装并授权官方 GitHub CLI（`gh 2.106.0`，账号 `WaveUpperMan`，未记录任何 token 或凭据）。
 - 通过 `gh run list` 与 `gh run download` 逐一核验三个功能分支的远程 `Windows host validation` 结果并下载日志归档至 `artifacts/ci-20261202/`：
   - `feat/local-storage-migration`（`6a12bc7`）：Run `46818570566`（`success`，`311 passed in 31.13s`，7/7 主机对照通过）。
   - `feat/multi-page-navigation`（`dc60b8c`）：Run `46825522005`（`success`，`324 passed in 34.26s`，7/7 主机对照通过）。

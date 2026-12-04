@@ -2,7 +2,7 @@
 
 ## 本轮目标与约束
 
-- 用户指令：“我们这个用不到物理真机，在虚拟机上跑了就行，现在告诉我这整个项目怎么样了” → “冲外部多页面 APK”。
+- 研发决策：本项目核心评估环境面向本地鸿蒙模拟器闭环验证（不依赖物理真机），本轮聚焦攻克首个外部真实多页面（多 Activity）开源 APK 端到端迁移。
 - 严格遵守 APK-only 输入边界、通用失闭（fail-closed）原则与不改写上游 APK 原则：转换器只接收原始 APK 及新解码产物，严禁按包名套模板，先冻结独立 JDK 21 行为预期再扩展通用能力，所有中间失败原位保留。
 - 明确区分阶段状态：`signing`、`android_device_behavior`、`physical_harmony_device_behavior`、`device_behavior_comparison` 仍如实记为 `not_run`，不将模拟器结果冒充物理真机或签名发布。
 

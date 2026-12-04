@@ -59,4 +59,4 @@ Power 首轮验证器的报告路径随后被 build 更新；原转换报告可�
 本地原始目录为 `D:/HarmonyTools/evaluation/20261106/power-emulator-v1` 和
 `listener-emulator-v1`。本地源码/证据包为 `output/deliverables/HongQian-20261106-evidence.zip`，
 包的逐文件复读结果见 `records/2026-11-06/package-receipt.json`。
-包不是比赛上传件；第三方APK、SDK缓存和用户签名材料不纳入包或Git。
+包不是比赛上传件；第三方APK、SDK缓存和开发者签名材料不纳入归档包或Git仓库。

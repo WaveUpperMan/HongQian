@@ -178,7 +178,7 @@ flowchart TB
 *注：另含 4 个基础自建正例（17 状态）、2 个独立 AI 封存盲测 APK（80 状态）及 3 个自建真实 DEX 回归（`listener-counter`、`storage-note`、`multipage-ledger`），均单列归档，不混计入外部真实应用。*
 
 ### 4.3 2.06 GiB 商业音游压力测试与 Route A 低延迟原生 NDK 实测
-以用户本地自备的 **2.06 GiB 商业 3D 音游 `moe.low.arc_7.3.1c.apk`（Arcaea 7.3.1c，SHA-256 `93ec16ca...`，绝不入库分发）** 作为极限复杂度压测样本，完整验收回执见 `records/2026-12-03/route-a-ndk-verification.json`：
+以本团队本地测试自备的 **2.06 GiB 商业 3D 音游 `moe.low.arc_7.3.1c.apk`（Arcaea 7.3.1c，SHA-256 `93ec16ca...`，绝不入库分发）** 作为极限复杂度压测样本，完整验收回执见 `records/2026-12-03/route-a-ndk-verification.json`：
 
 1. **流式深度二进制与 ELF `.dynsym` 剖析**：
    - 解出 12 Activity / 12 Service / 5 Receiver / 4 Provider / 20 权限 / 2 DEX 16,175 类（43 业务类 vs 14,405 库类）/ 16 `.so` / 122 JNI 钩子 / 4 原生引擎（Cocos2d-x、FMOD、Crashlytics、DataStore）；
@@ -231,7 +231,7 @@ flowchart TB
 | **anDOF 1.3** | GPL-3.0-only | 外部真实 3-Activity 多页面验证样本 #4（F-Droid Archive，未分发 APK） | https://sourceforge.net/p/andof/code |
 | **Block'Buster 1.6** | MIT | 外部真实 Android 15 可玩游戏验证样本 #5（F-Droid Main，未分发 APK） | https://github.com/asafonov/blockbuster.apk |
 | **Accelerrace 1.6** | MIT | 失闭拒绝与 Hybrid 分层对照样本（F-Droid Main，未分发 APK） | https://github.com/asafonov/accelerace.apk |
-| **Arcaea 7.3.1c** | 商业闭源软件 | 2.06 GiB 本地压测输入（用户自备，**绝未进入仓库或再分发**） | 用户本地自备样本 |
+| **Arcaea 7.3.1c** | 商业闭源软件 | 2.06 GiB 本地压测输入（本团队本地测试自备，**绝未进入仓库或再分发**） | 团队本地测试样本 |
 | **学术与技术参考** | 公开技术资料 | ArkCompiler、OpenHarmony UITest/bm、CodeArts Android 改造、HMOS Migrator（arXiv:2610.33197）、ATL / `libhybris` 调研 | 详见 `docs/references.md` |
 
 ---
@@ -241,8 +241,8 @@ flowchart TB
 本参赛队严格遵守《2026 全国大学生计算机系统能力大赛操作系统设计赛华东区域赛章程》第八章关于学术诚信与 AI 辅助工具使用的全部规定，如实披露本项目开发全过程中的 AI 工具使用情况：
 
 ### 7.1 使用的 AI 工具与大模型
-1. **OpenAI Codex（GPT 系列编程代理）**：用于项目早期（2026-11-01 至 2026-11-11）的架构脚手架搭建、基础 IR/前端/代码生成、Power Calculator 0.1 适配与首版操作台实现；
-2. **Google Antigravity（Gemini 4 模型代理）**：用于 2026-12-02 至 2026-12-04 期间的本地存储、多页面、响应式表单、anDOF 1.3 外部多页面、GB 级二进制分析（AXML/MultiDEX/ELF）、Block'Buster 1.6 ArkWeb 迁移、Route A（OS 运行时契约 + 真编译 C++17 `XComponent`/`OHAudio`/Bionic Shim NDK 桥）以及参赛文档整理。
+1. **OpenAI Codex（GPT 系列代码辅助工具）**：用于项目早期（2026-11-01 至 2026-11-11）的架构脚手架搭建、基础 IR/前端/代码生成、Power Calculator 0.1 适配与首版操作台实现；
+2. **Google Antigravity（Gemini 4 辅助开发工具）**：用于 2026-12-02 至 2026-12-04 期间的本地存储、多页面、响应式表单、anDOF 1.3 外部多页面、GB 级二进制分析（AXML/MultiDEX/ELF）、Block'Buster 1.6 ArkWeb 迁移、Route A（OS 运行时契约 + 真编译 C++17 `XComponent`/`OHAudio`/Bionic Shim NDK 桥）以及参赛文档整理。
 
 ### 7.2 使用场景、产出与人工把关边界
 - **主要使用场景**：代码模块实现与重构、HarmonyOS API 26 NDK 头文件核对与 C++17 桥接代码生成、单元测试编写、模拟器自动化调试与故障定位、设计文档与实验指导书撰写润色。

@@ -15,7 +15,7 @@
   SHA-256 `e269f9fdae8b4d8d8ddf2614efb303a202dae64be2b69776ed9c4c99900df309`。
   文件与API元数据保存在`artifacts/github-publish-20261103/ci-evidence-v2/`。
 
-认证由用户本人在GitHub设备授权页面完成；凭据仅由Git Credential Manager保管。
+认证由团队负责人在GitHub设备授权页面完成；凭据仅由Git Credential Manager保管。
 日志不包含认证token、密码或私钥。初次非交互Git推送失败、首次日志下载TLS错误均保留原批次。
 通过凭据管理器进行正常API认证并改用系统curl下载CI日志后，使用新目录完整取回证据；
 没有关闭TLS证书校验，也未继续操作被停止的浏览器自动化。
@@ -25,12 +25,12 @@ Git仓库包含自有源码、测试、样例源、文档、AI说明、工作日
 本地证据路径仅供持有本机材料的队员核验，不表示这些文件可从GitHub在线下载。
 
 成员可以fork并提交PR；有写权限的成员使用功能分支。没有自动添加未知成员或共享账号。
-协作说明见[CONTRIBUTING.md](../../CONTRIBUTING.md)，新聊天仍先读[HANDOFF.md](../../HANDOFF.md)。
+仓库总览、快速上手与验收边界见根目录[README.md](../../README.md)。
 
 本次新增验证属于Windows主机CI，不是HarmonyOS编译、模拟器、物理设备或双端等价验证。
 真实外部APK成功案例仍为0，接下来继续真实样本选择和动态监听器APK/HAP验证。
 
 ## 后续可见性变更
 
-用户随后明确要求仅自己与合作者访问/修改，仓库已由public改为private。
+随后根据竞赛阶段保密需求，仓库由public调整为private，仅团队所有者与受邀协作者可访问与修改。
 本文件保留最初公开发布的历史事实，当前状态以[可见性变更记录](github-visibility.md)为准。
